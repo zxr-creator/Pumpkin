@@ -303,6 +303,7 @@ fn fixed_capacity() {
         classes: placement::Classes::Fixed("use a larger host"),
         companions: None,
         asset_path: None,
+        gpus: None,
     };
     let errors = check(host.clone(), policy);
     assert_eq!(errors.as_slice().len(), 1, "{errors}");
@@ -352,6 +353,7 @@ fn eligible_before_size() {
         classes: placement::Classes::Configurable(|_, _| true),
         companions: None,
         asset_path: None,
+        gpus: None,
     };
     let restricted = placement::Policy {
         asset_path: Some(|_| Err("this mount is reserved".to_owned())),
@@ -403,4 +405,87 @@ fn memory_suggestions_are_exact() {
             "lower the role's `memory_bytes` to 137438953472 (128.0 GiB), which `aws/judge_60` offers",
         ]
     );
+}
+
+/// A host of fixed classes, which offers GPUs only once its settings list them, and says where.
+const HOST: placement::Host = placement::Host {
+    policy: placement::Policy {
+        classes: placement::Classes::Fixed("use a larger host"),
+        companions: None,
+        asset_path: None,
+        gpus: Some(|provider| format!("list the GPUs of `{provider}`")),
+    },
+    companions: false,
+    assets: false,
+};
+
+#[test]
+fn host_classes_with_gpus() {
+    let h200 = |count: u32| ir::Gpu {
+        count: NonZeroU32::new(count).unwrap(),
+        model: valid("NVIDIA H200 NVL"),
+    };
+    let gpuless = [(valid::<ir::Name>("container"), None)];
+    let with_gpus = [
+        (valid::<ir::Name>("container"), None),
+        (valid("container-gpu-1"), Some(h200(1))),
+        (valid("container-gpu-2"), Some(h200(2))),
+    ];
+    let provider = valid::<ir::Name>("local");
+    let checked = |needs: &Value, classes: &[(ir::Name, Option<ir::Gpu>)]| {
+        let checked = HOST.check(&parse(trainer(needs)), &provider, classes);
+        checked.err().map(|errors| errors.as_slice()[0].clone())
+    };
+    let one = json!({ "gpu": { "count": 1, "model": "NVIDIA H200 NVL" } });
+    assert!(checked(&json!({}), &gpuless).is_none());
+    assert!(checked(&json!({}), &with_gpus).is_none());
+    assert!(checked(&one, &with_gpus).is_none());
+    let refused = checked(&one, &gpuless).unwrap();
+    assert_eq!(refused.why, ["`local/container`: no GPU"]);
+    assert_eq!(
+        refused.help,
+        [
+            "list the GPUs of `local`",
+            "use a configuration with a provider that meets the role's requirements",
+        ]
+    );
+    let three = json!({ "gpu": { "count": 3, "model": "NVIDIA H200 NVL" } });
+    let refused = checked(&three, &with_gpus).unwrap();
+    assert_eq!(
+        refused.why,
+        [
+            "`local/container`: no GPU",
+            "`local/container-gpu-1`: 1 × `NVIDIA H200 NVL`",
+            "`local/container-gpu-2`: 2 × `NVIDIA H200 NVL`",
+        ]
+    );
+    assert!(
+        !refused
+            .help
+            .iter()
+            .any(|help| help.contains("list the GPUs"))
+    );
+
+    // Once measured, the classes place each role in the one with its GPUs.
+    let offers = |gpu| Class {
+        offers: HOST.offers(
+            NonZeroU64::new(64_000).unwrap(),
+            NonZeroU64::new(512 << 30).unwrap(),
+            BTreeSet::new(),
+            gpu,
+        ),
+        startup_seconds: NonZeroU64::new(540).unwrap(),
+        usd_per_hour: None,
+    };
+    let classes: Classes = with_gpus
+        .into_iter()
+        .map(|(name, gpu)| (name, offers(gpu)))
+        .collect();
+    let mut raw = trainer(&one);
+    raw["roles"][2]["needs"]["gpu"] = json!({ "count": 2, "model": "NVIDIA H200 NVL" });
+    let (placed, _) = place(raw, BTreeMap::from([(provider, classes)])).unwrap();
+    let classes: Vec<&str> = (placed.workflow().roles())
+        .map(|(role, _)| placed.placement(role).class.as_str())
+        .collect();
+    assert_eq!(classes, ["container", "container-gpu-1", "container-gpu-2"]);
 }

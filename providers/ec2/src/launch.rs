@@ -66,6 +66,7 @@ impl Ec2<'_> {
             user,
             resources,
             instances: _,
+            gpus: _,
             companions: _,
         } = role;
         let class = (self.classes.get(class))

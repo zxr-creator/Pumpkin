@@ -55,3 +55,18 @@ In `log.jsonl`, look for `"kind":"idle_read"` and the configured number of secon
 The driver reads the key and adds it to admitted requests. See the [record](record.md) for exchanges and the prices in effect at startup.
 
 `pumpkin run` reads each upstream's key file as it starts a run, and the run uses that key until it ends. A run on a controller gets the key that `pumpkin run` read on the member's machine. So a replaced key file affects only the runs started after it, and the old key can be revoked once the earlier runs have ended.
+
+### An OAuth token
+
+An upstream of the Messages API can take an OAuth access token, such as a Claude subscription's, in place of an API key. Set `auth = "oauth"` in its table. The route then sends the token as `authorization: Bearer <token>` and adds the beta `oauth-2025-04-20` to the request's `anthropic-beta` header. A route that reaches the upstream through another API is refused.
+
+```toml
+[upstreams.claude]
+url = "https://api.anthropic.com/v1"
+key_file = "claude-token"
+auth = "oauth"
+```
+
+Such a token expires within hours, so a long run outlives it. Whatever renews it writes the new token to the key file. When the provider refuses a token with a 401, the route reads the key file again. If the file holds another token, the route sends the request again with it before the agent hears anything, and sends every later request with it too. Only when the file still holds the refused token does the route end, as it does when the provider refuses an API key. Write the new token to a file beside the key file and rename it over the key file, so the route never reads half a token.
+
+A run on a controller gets the token that `pumpkin run` read on the member's machine, in a copy that nothing renews. So a controller run ends once that token expires.

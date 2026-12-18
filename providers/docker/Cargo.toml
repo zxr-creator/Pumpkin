@@ -1,0 +1,24 @@
+[package]
+name = "docker"
+version.workspace = true
+description = "Pumpkin's Docker provider: local sandboxes as containers of the local Docker daemon, made with the `docker` CLI"
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+containerd = { path = "../../crates/containerd" }
+containerd-provider = { path = "../containerd" }
+placement = { path = "../../crates/placement" }
+provider = { path = "../../crates/provider" }
+schema = { path = "../../crates/schema" }
+stdx = { path = "../../crates/stdx" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

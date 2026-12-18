@@ -94,6 +94,7 @@ fn route(
             api: *api,
             url: serving.url.clone(),
             key: serving.key.clone(),
+            auth: serving.auth,
             read_idle: serving.read_idle,
             models: taken.collect::<Result<_, String>>()?,
             headers: Headers {
@@ -112,7 +113,13 @@ impl Served {
             let route = Route::new(serving.api, serving.models.clone(), &serving.headers);
             (
                 route,
-                Upstream::new(serving.api, &serving.url, &serving.key, serving.read_idle),
+                Upstream::new(
+                    serving.api,
+                    &serving.url,
+                    &serving.key,
+                    serving.auth,
+                    serving.read_idle,
+                ),
             )
         });
         let names = (servings.iter()).map(|serving| (serving.name.clone(), serving.api));

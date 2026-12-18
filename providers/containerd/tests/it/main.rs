@@ -10,6 +10,7 @@
 #![expect(clippy::disallowed_methods, reason = "nextest bounds each test")]
 
 mod assets;
+mod shares;
 
 use std::collections::BTreeSet;
 use std::num::{NonZeroU32, NonZeroU64};
@@ -23,7 +24,7 @@ use std::{fs, thread};
 use carrier::Pending;
 use carrier::socket::Sockets;
 use containerd::Client;
-use containerd_provider::{AssetCache, Containerd};
+use containerd_provider::{AssetCache, Containerd, Settings};
 use engine::{
     BuildContext, BuildKit, BuildKitConfig, BuildKitHost, Platform as ImagePlatform, Recipe,
     Started as BuildStarted, finish,
@@ -248,6 +249,7 @@ fn interrupted_image_publish() {
         client,
         AssetCache::new(&dir.path().join("assets")),
         dir.path().join("logs"),
+        Settings::default(),
     )
     .unwrap();
     let image = Image::try_from(format!("sha256:{}", "0".repeat(64))).unwrap();
@@ -259,7 +261,7 @@ fn connected() -> &'static Result<Containerd, String> {
     static PROVIDER: OnceLock<Result<Containerd, String>> = OnceLock::new();
     PROVIDER.get_or_init(|| {
         let client = reached().as_ref().map_err(String::clone)?.clone();
-        Containerd::connect(client, cache(), logs_dir())
+        Containerd::connect(client, cache(), logs_dir(), Settings::default())
     })
 }
 
@@ -694,6 +696,7 @@ impl Subject for Platform {
             client().clone(),
             cache(),
             logs_dir(),
+            Settings::default(),
         )?))
     }
 

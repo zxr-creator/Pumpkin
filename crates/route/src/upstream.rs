@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::io::{self, Cursor, Read};
 use std::net::IpAddr;
-use std::path::Path;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use std::{fmt, fs};
 
@@ -56,15 +56,37 @@ const MAX_REASON_BYTES: usize = 1024;
 #[derive(Clone, Debug)]
 pub struct UpstreamUrl(Uri);
 
-/// The API key that the model provider takes, read from its file. It is never shown: it has no
-/// `Debug` or `Display`, and goes nowhere but upstream.
+/// The API key that the model provider takes, read from its file, with the file's path. It is never
+/// shown: it has no `Debug` or `Display`, and goes nowhere but upstream.
 #[derive(Clone)]
-pub struct Key(HeaderValue);
+pub struct Key {
+    value: HeaderValue,
+    path: PathBuf,
+}
+
+/// How the model provider takes the key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Auth {
+    /// As an API key, in the header that the upstream's API names for one.
+    #[default]
+    Key,
+    /// As an OAuth access token, in `authorization` as a bearer token, with the beta
+    /// [`OAUTH_BETA`] in `anthropic-beta` for the Messages API. A token expires, and whatever
+    /// renews it writes the new one to the key's file: once the provider refuses the token with a
+    /// 401, the upstream reads the file again, and if it holds another token, sends the request
+    /// again with it, once, and every later one with it.
+    OAuth,
+}
+
+/// The beta of the Messages API that takes an OAuth access token in place of an API key.
+pub const OAUTH_BETA: &str = "oauth-2025-04-20";
+
+const ANTHROPIC_BETA: HeaderName = HeaderName::from_static("anthropic-beta");
 
 /// The model provider's endpoint, with its key, which forwards closed requests.
 pub struct Upstream {
     url: Uri,
-    authorization: (HeaderName, HeaderValue),
+    authorization: Authorization,
     read_idle: ReadIdle,
     // One for the upstream's every exchange, so that `shutdown` ends them all at once.
     agent: ureq::Agent,
@@ -72,8 +94,9 @@ pub struct Upstream {
     // refused for the route's end, not as unanswered, and a later one never goes upstream.
     shut_down: OnceLock<()>,
     // Set once the provider refuses the key, which no later request can mend: each carries the
-    // same key, read once for the run. Exchanges run on threads of their own, which share the
-    // upstream, so the first to hear the refusal sets it for the others to see.
+    // same key, read once for the run, or, of an OAuth token, the token that its file held when the
+    // provider refused it. Exchanges run on threads of their own, which share the upstream, so the
+    // first to hear the refusal sets it for the others to see.
     refused: OnceLock<()>,
     // Whether a 400's body refuses the key, of an API that may refuse one so rather than with a
     // 401.
@@ -151,6 +174,7 @@ pub struct Serving {
     /// The upstream's endpoint for `api`.
     pub url: UpstreamUrl,
     pub key: Key,
+    pub auth: Auth,
     pub read_idle: ReadIdle,
     /// The name that the upstream takes for each model it serves, by the name that a route
     /// allows.
@@ -167,6 +191,7 @@ impl fmt::Debug for Serving {
             api,
             url,
             key: _,
+            auth,
             read_idle,
             models,
             headers,
@@ -175,6 +200,7 @@ impl fmt::Debug for Serving {
             .field("name", name)
             .field("api", api))
         .field("url", url)
+        .field("auth", auth)
         .field("read_idle", read_idle)
         .field("models", models)
         .field("headers", headers)
@@ -248,14 +274,100 @@ impl Key {
         };
         // The HTTP client's types show a sensitive value as such, never the value.
         key.set_sensitive(true);
-        Ok(Self(key))
+        Ok(Self {
+            value: key,
+            path: path.to_owned(),
+        })
+    }
+
+    /// The value of `authorization` that carries the key as a bearer token.
+    fn bearer(&self) -> HeaderValue {
+        let key = self.value.to_str().unwrap_or_else(|_| {
+            unreachable!("a key read is printable ASCII, which is a header's value")
+        });
+        let mut bearer = HeaderValue::try_from(format!("Bearer {key}")).unwrap_or_else(|_| {
+            unreachable!("printable ASCII after `Bearer ` is a header's value")
+        });
+        bearer.set_sensitive(true);
+        bearer
     }
 }
 
+/// The header that carries the key, as the upstream sends it.
+enum Authorization {
+    /// The same for every request.
+    Fixed(HeaderName, HeaderValue),
+    /// An OAuth token in `authorization`, which the file at `path` renews, and with `beta`, the
+    /// Messages API's beta that takes one.
+    OAuth {
+        path: PathBuf,
+        bearer: Mutex<HeaderValue>,
+        beta: bool,
+    },
+}
+
+impl Authorization {
+    /// The header to send now.
+    fn current(&self) -> (HeaderName, HeaderValue) {
+        match self {
+            Self::Fixed(name, value) => (name.clone(), value.clone()),
+            Self::OAuth { bearer, .. } => (AUTHORIZATION, stdx::unpoisoned(bearer.lock()).clone()),
+        }
+    }
+
+    /// The header to send a request again with, after the provider refused `sent`: an OAuth
+    /// token's, if its file now holds another token than `sent`'s, which later requests then
+    /// carry too.
+    fn renewed(&self, sent: &HeaderValue) -> Option<HeaderValue> {
+        let Self::OAuth { path, bearer, .. } = self else {
+            return None;
+        };
+        // A file that can't be read now renews nothing: the refusal stands.
+        let read = Key::read(path).ok()?.bearer();
+        if read == *sent {
+            return None;
+        }
+        *stdx::unpoisoned(bearer.lock()) = read.clone();
+        Some(read)
+    }
+}
+
+/// `headers`, a closed request's, with [`OAUTH_BETA`] among the betas of `anthropic-beta`: added
+/// to the last such header's list unless one lists it, or in a header of its own if none is there.
+fn with_oauth_beta(headers: &[(HeaderName, HeaderValue)]) -> Vec<(HeaderName, HeaderValue)> {
+    let mut headers = headers.to_vec();
+    let listed = |value: &HeaderValue| {
+        (value.as_bytes().split(|&byte| byte == b','))
+            .any(|beta| beta.trim_ascii() == OAUTH_BETA.as_bytes())
+    };
+    let betas = || headers.iter().filter(|(name, _)| *name == ANTHROPIC_BETA);
+    if betas().any(|(_, value)| listed(value)) {
+        return headers;
+    }
+    let last = headers
+        .iter()
+        .rposition(|(name, _)| *name == ANTHROPIC_BETA);
+    let Some(last) = last else {
+        headers.push((ANTHROPIC_BETA, HeaderValue::from_static(OAUTH_BETA)));
+        return headers;
+    };
+    let value = &mut headers[last].1;
+    let mut joined = value.as_bytes().trim_ascii().to_vec();
+    if !joined.is_empty() {
+        joined.push(b',');
+    }
+    joined.extend_from_slice(OAUTH_BETA.as_bytes());
+    // Its bytes were a header value's, and a beta's name and `,` keep it one.
+    if let Ok(added) = HeaderValue::from_bytes(&joined) {
+        *value = added;
+    }
+    headers
+}
+
 impl Upstream {
-    /// The endpoint of `api` at `url`, which takes `key` in the header that `api` names, with
-    /// connections of its own.
-    pub fn new(api: Api, url: &UpstreamUrl, key: &Key, read_idle: ReadIdle) -> Self {
+    /// The endpoint of `api` at `url`, which takes `key` as `auth` says, with connections of its
+    /// own: an API key in the header that `api` names, or an OAuth token as a bearer token.
+    pub fn new(api: Api, url: &UpstreamUrl, key: &Key, auth: Auth, read_idle: ReadIdle) -> Self {
         let config = ureq::Agent::config_builder()
             // The provider's own errors reach the client as the provider gave them.
             .http_status_as_error(false)
@@ -274,21 +386,24 @@ impl Upstream {
             .timeout_per_write(Some(WRITE_TIMEOUT))
             .build();
         let agent = read::agent(config);
-        let (UpstreamUrl(url), Key(key)) = (url, key);
-        let mut authorization = match api {
-            Api::Responses | Api::Chat => {
-                let key = key.to_str().unwrap_or_else(|_| {
-                    unreachable!("a key read is printable ASCII, which is a header's value")
-                });
-                let bearer = HeaderValue::try_from(format!("Bearer {key}")).unwrap_or_else(|_| {
-                    unreachable!("printable ASCII after `Bearer ` is a header's value")
-                });
-                (AUTHORIZATION, bearer)
+        let UpstreamUrl(url) = url;
+        let value = &key.value;
+        let authorization = match (auth, api) {
+            (Auth::Key, Api::Responses | Api::Chat) => {
+                Authorization::Fixed(AUTHORIZATION, key.bearer())
             }
-            Api::Messages => (HeaderName::from_static("x-api-key"), key.clone()),
-            Api::GenerateContent => (HeaderName::from_static("x-goog-api-key"), key.clone()),
+            (Auth::Key, Api::Messages) => {
+                Authorization::Fixed(HeaderName::from_static("x-api-key"), value.clone())
+            }
+            (Auth::Key, Api::GenerateContent) => {
+                Authorization::Fixed(HeaderName::from_static("x-goog-api-key"), value.clone())
+            }
+            (Auth::OAuth, api) => Authorization::OAuth {
+                path: key.path.clone(),
+                bearer: Mutex::new(key.bearer()),
+                beta: api == Api::Messages,
+            },
         };
-        authorization.1.set_sensitive(true);
         let refuses_key: Option<fn(&[u8]) -> bool> = match api {
             Api::Responses | Api::Chat | Api::Messages => None,
             Api::GenerateContent => Some(generate_content_refuses_key),
@@ -320,20 +435,37 @@ impl Upstream {
     ) -> io::Result<()> {
         client.keep.dropped_headers(closed.dropped_headers());
         client.keep.request(closed.body(), Some(closed.apart()));
-        let call = match self.url(closed) {
-            Ok(url) => self.agent.post(url).config(),
+        let url = match self.url(closed) {
+            Ok(url) => url,
             Err(refusal) => {
                 let answer = refusal.answered(closed, None, None, None);
                 return refuse(refusal, answer, closed, client, answered);
             }
         };
-        let call = call.timeout_global(bound(client.by)).build();
-        let call =
-            (closed.headers().iter()).fold(call, |call, (name, value)| call.header(name, value));
-        let (name, key) = &self.authorization;
-        let call = call.header(name, key);
+        let headers = match &self.authorization {
+            Authorization::OAuth { beta: true, .. } => with_oauth_beta(closed.headers()),
+            Authorization::Fixed(..) | Authorization::OAuth { beta: false, .. } => {
+                closed.headers().to_vec()
+            }
+        };
+        let exchange = |(name, key): &(HeaderName, HeaderValue)| {
+            let call = self.agent.post(url.clone()).config();
+            let call = call.timeout_global(bound(client.by)).build();
+            let call = (headers.iter()).fold(call, |call, (name, value)| call.header(name, value));
+            call.header(name, key).send(closed.body())
+        };
+        let used = self.authorization.current();
         forwarding();
-        let response = match call.send(closed.body()) {
+        let mut sending = exchange(&used);
+        // A refused OAuth token goes again, once, with the token that its file holds now, if
+        // another; nothing of the refusal has reached the client yet.
+        if let Ok(response) = &sending
+            && response.status().as_u16() == 401
+            && let Some(renewed) = self.authorization.renewed(&used.1)
+        {
+            sending = exchange(&(used.0, renewed));
+        }
+        let response = match sending {
             Ok(response) => response,
             Err(error) => {
                 let (refusal, answer) = self.without_head(&error, closed);

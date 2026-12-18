@@ -236,6 +236,8 @@ fn build_run_config(launch: ContainerLaunch<'_>) -> Result<RunConfig, String> {
         mounts,
         cgroups_path: None,
         hostname: Some(CONTAINER.to_owned()),
+        gpus: None,
+        shm_bytes: None,
     };
     Ok(RunConfig {
         id: CONTAINER.to_owned(),

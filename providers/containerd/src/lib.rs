@@ -3,7 +3,8 @@
 //! Launches each role instance as a confined container with loopback-only networking
 //! (`NetworkMode::None`), cgroup v2 CPU/memory/PID/cpuset limits, zero capabilities, seccomp, and
 //! read-only bind mounts for `sandboxd`, its [`SocketDial`] directory, optional `sandboxctl`, and
-//! role assets from [`AssetCache`].
+//! role assets from [`AssetCache`]. The provider's [`Settings`] may give a role's sandboxes GPUs,
+//! host directories, a network namespace of the operator's, and a larger `/dev/shm`.
 
 use std::collections::BTreeMap;
 use std::fs::{self, DirBuilder, File, Permissions};
@@ -13,11 +14,12 @@ use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use assets::AssetCache;
+pub use assets::{AssetCache, asset_held};
 use containerd::{
     BindMount, Client, Confinement, ContainerSpec, DEFAULT_PIDS_LIMIT, ImageInfo, NetworkMode,
-    Platform, RunConfig, TaskState, Version, check_cgroup_v2, check_seccomp,
+    NvidiaGpus, Platform, RunConfig, TaskState, Version, check_cgroup_v2, check_seccomp,
 };
+pub use cpus::{CpuList, LEDGERS, Share, Shares, fits, flags, reserve, share};
 use provider::{
     Assets, Console, Create, Created, Creator, HeldAsset, ImageRef, Listed, Meeting, Provider,
     PublishError, Ready, Reservation, Role, RunTag, SandboxId, SandboxdRef, Sweep, Undeleted,
@@ -26,22 +28,22 @@ use schema::ir::{AbsolutePath, Argv, Image, Name};
 use schema::sandbox::{RelativePath, SANDBOXCTL_PATH, SANDBOXD_PATH, SOCKET_NAME, SocketDial};
 use schema::workflow::{Class, Offers};
 use serde_json::json;
+pub use settings::{CLASS, Device, Gpus, Mount, RoleSettings, Settings};
 use sha2::{Digest as _, Sha256};
 use stdx::{Context as _, Deadline};
 
-use crate::cpus::Cpus;
-
 mod assets;
 mod cpus;
+mod settings;
 
 pub const HOST: placement::Host = placement::Host {
-    class: Name::from_static("container"),
     policy: placement::Policy {
         classes: placement::Classes::Fixed(
             "run on a containerd host with enough CPU and memory for this role",
         ),
         companions: None,
         asset_path: Some(assets::asset_held),
+        gpus: Some(settings::gpu_advice),
     },
     companions: false,
     assets: true,
@@ -64,32 +66,45 @@ const CONSOLE_READ_CAP: u64 = 64 << 10;
 pub struct Containerd {
     client: Arc<Client>,
     ready: Ready,
-    cpus: Cpus,
+    cpus: Shares,
     assets: AssetCache,
     logs_dir: PathBuf,
+    settings: Settings,
 }
 
 impl Containerd {
-    /// Checks cgroup v2 (`cpuset` included), seccomp, and host resources, then returns a provider.
+    /// Checks cgroup v2 (`cpuset` included), seccomp, and host resources, then returns a provider
+    /// with `settings`.
     pub fn connect(
         client: Arc<Client>,
         assets: AssetCache,
         logs_dir: PathBuf,
+        settings: Settings,
     ) -> Result<Self, String> {
         check_cgroup_v2(true)?;
         check_seccomp()?;
         let version = client.version();
         let memory_bytes = host_memory_bytes()?;
         let id = ledger_id(client.socket(), client.namespace());
-        let cpus = Cpus::of_machine(&id)?;
-        let offers = HOST.offers(cpus.cpu_millis(), memory_bytes, cpus::flags()?);
-        let ready = ready(client.socket(), client.namespace(), version, offers);
+        let gpus = settings
+            .gpus()
+            .map_or_else(Vec::new, |gpus| gpus.devices().to_vec());
+        let cpus = Shares::of_machine(Path::new(LEDGERS), &id, gpus)?;
+        let flags = cpus::flags()?;
+        let classes = (settings.classes().into_iter())
+            .map(|(name, gpu)| {
+                let offers = HOST.offers(cpus.cpu_millis(), memory_bytes, flags.clone(), gpu);
+                (name, offers)
+            })
+            .collect();
+        let ready = ready(client.socket(), client.namespace(), version, classes);
         Ok(Self {
             client,
             ready,
             cpus,
             assets,
             logs_dir,
+            settings,
         })
     }
 
@@ -136,7 +151,7 @@ impl Provider for Containerd {
     }
 
     fn fits(&self, phases: &[Vec<Role>]) -> Result<(), String> {
-        cpus::fits(&self.cpus, phases).map(|_| ())
+        cpus::fits(&self.cpus, phases).map(drop)
     }
 
     fn publish_image(
@@ -229,7 +244,9 @@ impl Creator<SocketDial> for Containerd {
             .ok_or_else(|| "creating container timed out before starting".to_owned())?;
 
         let info = resolve_image(&self.client, image.as_str())?;
-        let share = cpus::share(&self.cpus, run, role_name, *instance)?;
+        let share = cpus::share(&self.cpus, run, role, *instance)?;
+        let settings = self.settings.role(role_name);
+        let gpus = self.gpus(role_name, &share)?;
 
         let logs_dir = ensure_logs_dir(&self.logs_dir)?;
         let id = format!("{}.{sandbox_name}", run.as_str());
@@ -237,8 +254,21 @@ impl Creator<SocketDial> for Containerd {
         let log_path = logs_dir.join(&log_file);
         let _ = fs::remove_file(log_path.as_str());
 
-        let mounts = build_mounts(sandboxd.as_str(), &dial.dir, *ops, assets)?;
-        let spec = build_spec(&id, role, share.to_string(), &info, mounts, *ops, *model)?;
+        let operator = settings.map_or(&[][..], RoleSettings::mounts);
+        let mounts = build_mounts(sandboxd.as_str(), &dial.dir, *ops, assets, operator)?;
+        let spec = build_spec(
+            &id,
+            role,
+            &info,
+            mounts,
+            (*ops, *model),
+            Granted {
+                cpuset: share.cpus.to_string(),
+                gpus,
+                network: settings.and_then(RoleSettings::network).cloned(),
+                shm_bytes: settings.and_then(RoleSettings::shm_bytes),
+            },
+        )?;
         let labels = BTreeMap::from([
             (RUN_LABEL.to_owned(), run.as_str().to_owned()),
             (ROLE_LABEL.to_owned(), role_name.to_string()),
@@ -265,11 +295,29 @@ impl Creator<SocketDial> for Containerd {
     }
 }
 
+impl Containerd {
+    /// The GPUs of a sandbox of `role` with `share`, if it holds any.
+    fn gpus(&self, role: &Name, share: &Share) -> Result<Option<NvidiaGpus>, String> {
+        match (share.gpus.as_slice(), self.settings.gpus()) {
+            ([], _) => Ok(None),
+            (devices, Some(gpus)) => Ok(Some(NvidiaGpus {
+                hook: gpus.hook().clone(),
+                devices: devices.iter().map(|d| d.as_str().to_owned()).collect(),
+            })),
+            (_, None) => Err(format!(
+                "role `{role}` holds GPUs, but the provider lists none to hand out: list them in \
+                 its `gpus`"
+            )),
+        }
+    }
+}
+
 fn build_mounts(
     sandboxd: &str,
     gateway_dir: &Path,
     ops: bool,
     assets: &[HeldAsset],
+    operator: &[Mount],
 ) -> Result<Vec<BindMount>, String> {
     let sandboxd_path = mountable_path(Path::new(sandboxd), SANDBOXD_PATH)?;
     let gateway_path = mountable_path(gateway_dir, GATEWAY_DIR)?;
@@ -300,18 +348,40 @@ fn build_mounts(
             read_only: true,
         });
     }
+    for mount in operator {
+        let source = Path::new(mount.source.as_str());
+        mounts.push(BindMount {
+            source: mountable_path(source, mount.destination.as_str())?,
+            destination: mount.destination.clone(),
+            read_only: mount.read_only,
+        });
+    }
     Ok(mounts)
+}
+
+/// What a sandbox gets of the host beyond what every sandbox gets: its cores, and what its role's
+/// settings give it.
+struct Granted {
+    cpuset: String,
+    gpus: Option<NvidiaGpus>,
+    network: Option<AbsolutePath>,
+    shm_bytes: Option<NonZeroU64>,
 }
 
 fn build_spec(
     id: &str,
     role: &Role,
-    cpuset: String,
     info: &ImageInfo,
     mounts: Vec<BindMount>,
-    ops: bool,
-    model: bool,
+    (ops, model): (bool, bool),
+    granted: Granted,
 ) -> Result<ContainerSpec, String> {
+    let Granted {
+        cpuset,
+        gpus,
+        network,
+        shm_bytes,
+    } = granted;
     let mut env = info.env.clone();
     if !env.iter().any(|entry| entry.starts_with("PATH=")) {
         env.push(DEFAULT_PATH_ENV.to_owned());
@@ -337,7 +407,7 @@ fn build_spec(
             cpuset: Some(cpuset),
             memory_bytes: role.resources.memory_bytes.into(),
             pids_limit: DEFAULT_PIDS_LIMIT,
-            network: NetworkMode::None,
+            network: network.map_or(NetworkMode::None, NetworkMode::Namespace),
         },
         argv,
         cwd: info.working_dir.clone(),
@@ -345,6 +415,8 @@ fn build_spec(
         mounts,
         cgroups_path: None,
         hostname: Some(id.to_owned()),
+        gpus,
+        shm_bytes,
     })
 }
 
@@ -363,8 +435,13 @@ fn resolve_image(client: &Client, reference: &str) -> Result<ImageInfo, String> 
     ))
 }
 
-fn ready(socket: &Path, namespace: &str, version: &Version, offers: Offers) -> Ready {
-    let class = Class {
+fn ready(
+    socket: &Path,
+    namespace: &str,
+    version: &Version,
+    classes: BTreeMap<Name, Offers>,
+) -> Ready {
+    let class = |offers| Class {
         offers,
         startup_seconds: STARTUP_SECONDS,
         usd_per_hour: None,
@@ -378,11 +455,15 @@ fn ready(socket: &Path, namespace: &str, version: &Version, offers: Offers) -> R
             "revision": version.revision,
             "platform": Platform::linux_amd64().to_string(),
         }),
-        classes: BTreeMap::from([(HOST.class, class)]),
+        classes: (classes.into_iter())
+            .map(|(name, offers)| (name, class(offers)))
+            .collect(),
     }
 }
 
-fn mountable_path(host: &Path, container: &str) -> Result<AbsolutePath, String> {
+/// `host`, resolved to the absolute path that a bind mount at `container` names; fails, saying
+/// why, if it doesn't exist or isn't UTF-8.
+pub fn mountable_path(host: &Path, container: &str) -> Result<AbsolutePath, String> {
     let resolved = host.canonicalize().map_err(|error| {
         format!(
             "{} can't be mounted at {container}: {error}: name a path that exists",
@@ -441,7 +522,8 @@ fn delete(client: &Client, run: &RunTag, ids: &[SandboxId]) -> Result<(), Undele
     Undeleted::of(failures.collect())
 }
 
-fn host_memory_bytes() -> Result<NonZeroU64, String> {
+/// This machine's memory, as `/proc/meminfo` gives it.
+pub fn host_memory_bytes() -> Result<NonZeroU64, String> {
     let meminfo = fs::read_to_string("/proc/meminfo").context("/proc/meminfo")?;
     for line in meminfo.lines() {
         let Some(rest) = line.strip_prefix("MemTotal:") else {

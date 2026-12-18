@@ -21,7 +21,7 @@ pub(super) enum Need<'a> {
 pub(super) fn unmet<'a>(needs: &Needs, facts: Facts<'a>) -> Vec<Need<'a>> {
     let (measured, gpu, cpu_model) = match facts {
         Facts::Declared(offers) => (Some(offers), offers.gpu.as_ref(), offers.cpu_model.as_ref()),
-        Facts::Unmeasured(_) => (None, None, None),
+        Facts::Unmeasured(_, gpu) => (None, gpu, None),
     };
     let mut missing = Vec::new();
     if let Some(offers) = measured {

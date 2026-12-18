@@ -19,7 +19,7 @@ use std::{fs, thread};
 use expect_test::{Expect, expect};
 use gateway::{Arrival, IncomingModelRequest, Session};
 use route::{
-    Admission, Apart, Headers, Keep, Key, MAX_DROPPED_HEADERS, ReadIdle, Route, Upstream,
+    Admission, Apart, Auth, Headers, Keep, Key, MAX_DROPPED_HEADERS, ReadIdle, Route, Upstream,
     UpstreamUrl,
 };
 use schema::frame;
@@ -31,6 +31,7 @@ use test_support::http::read_request;
 use test_support::{HUNG, TestDir, hung};
 
 mod kept;
+mod oauth;
 mod read;
 mod upstream;
 
@@ -152,7 +153,10 @@ fn check_apis(entries: &[(Api, &[&str])], cases: &[(&str, Request)], expect: &Ex
         let path = upstream_path(api);
         let url = UpstreamUrl::try_from(format!("http://{address}/v1/{path}")).unwrap();
         let route = Route::new(api, models(allowed), &listed(api));
-        (route, Upstream::new(api, &url, &key, ReadIdle::default()))
+        (
+            route,
+            Upstream::new(api, &url, &key, Auth::Key, ReadIdle::default()),
+        )
     };
     let entries: Vec<(Route, Upstream)> = entries.iter().map(entry).collect();
     let (carried, connection) = test_support::carried_pair();

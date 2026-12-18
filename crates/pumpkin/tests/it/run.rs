@@ -640,6 +640,9 @@ fn configurations() {
         "query",
         "fragment",
         "unserved",
+        "oauth",
+        "netns",
+        "conf/absent-role",
         "placed",
         "podman",
         "context",
@@ -702,7 +705,7 @@ fn configurations() {
                  |
               10 | key = "sk-1"
                  | ^^^
-              unknown field `key`, expected one of `url`, `key_file`, `idle_read_timeout_seconds`, `models`
+              unknown field `key`, expected one of `url`, `key_file`, `auth`, `idle_read_timeout_seconds`, `models`
             pumpkin: to run it again: pumpkin run --runs <scratch>/runs --config <scratch>/inline.toml --sandboxd <scratch>/sandboxd <scratch>/workflow/task.star
             $ pumpkin run workflow/task.star --sandboxd sandboxd --runs runs --config priced.toml
             exit status: Some(1)
@@ -784,6 +787,22 @@ fn configurations() {
             exit status: Some(1)
             pumpkin: unserved.toml: no upstream serves every model that the workflow's route allows, `gpt-6-astra`: list them all under one
             pumpkin: to run it again: pumpkin run --runs <scratch>/runs --config <scratch>/unserved.toml --sandboxd <scratch>/sandboxd <scratch>/workflow/task.star
+            $ pumpkin run workflow/task.star --sandboxd sandboxd --runs runs --config oauth.toml
+            exit status: Some(1)
+            pumpkin: oauth.toml: the upstream `gateway` takes an OAuth token (`auth = "oauth"`), which only the Messages API takes, but the workflow's route reaches it through the `responses` API: route its models through `messages`, or give it an API key
+            pumpkin: to run it again: pumpkin run --runs <scratch>/runs --config <scratch>/oauth.toml --sandboxd <scratch>/sandboxd <scratch>/workflow/task.star
+            $ pumpkin run workflow/task.star --sandboxd sandboxd --runs runs --config netns.toml
+            exit status: Some(1)
+            pumpkin: netns.toml: TOML parse error at line 16, column 11
+                 |
+              16 | network = "netns"
+                 |           ^^^^^^^
+              `netns` is not a normalized absolute path: start with `/`, and use no empty, `.` or `..` components and no NUL byte
+            pumpkin: to run it again: pumpkin run --runs <scratch>/runs --config <scratch>/netns.toml --sandboxd <scratch>/sandboxd <scratch>/workflow/task.star
+            $ pumpkin run workflow/task.star --sandboxd sandboxd --runs runs --config conf/absent-role.toml
+            exit status: Some(1)
+            pumpkin: conf/absent-role.toml: `[providers.local.containerd.roles.nobody]` names role `nobody`, which the workflow lacks: name one of `agent`, `trainer`, `final_judge`, or remove the table
+            pumpkin: to run it again: pumpkin run --runs <scratch>/runs --config <scratch>/conf/absent-role.toml --sandboxd <scratch>/sandboxd <scratch>/workflow/task.star
             $ pumpkin run workflow/task.star --sandboxd sandboxd --runs runs --config placed.toml
             exit status: Some(1)
             pumpkin: placed.toml: no table of a configuration takes `placement`: remove it, as `pumpkin help config` says what each table takes
@@ -806,7 +825,7 @@ fn configurations() {
                  |
               14 | containerd = true
                  |              ^^^^
-              invalid type: boolean `true`, expected an empty table, as the provider's kind takes no settings
+              invalid type: boolean `true`, expected a table of the provider's settings, which may be empty
             pumpkin: to run it again: pumpkin run --runs <scratch>/runs --config <scratch>/valued.toml --sandboxd <scratch>/sandboxd <scratch>/workflow/task.star
             $ pumpkin run workflow/task.star --sandboxd sandboxd --runs runs --config second.toml
             exit status: Some(1)
@@ -980,6 +999,15 @@ models = [{{ name = "{model}", upstream_name = "vendor/{model}" }}]
             gateway.replace("key_file = \"key\"", "key = \"sk-1\""),
         ),
         ("priced", gateway.replace(" }", ", price = 1 }")),
+        (
+            "oauth",
+            gateway.replace(
+                "key_file = \"key\"\n",
+                "key_file = \"key\"\nauth = \"oauth\"\n",
+            ),
+        ),
+        ("netns", gateway.clone()),
+        ("conf/absent-role", gateway.clone()),
         ("negative", priced("input = -1, output = 10")),
         ("outputless", priced("input = 1.25")),
         (
@@ -1075,6 +1103,10 @@ models = [{{ name = "{model}", upstream_name = "vendor/{model}" }}]
             "podman" => LOCAL.replace(".containerd]", ".podman]"),
             "context" => LOCAL.replace(".containerd]\n", ".containerd]\ncontext = \"remote\"\n"),
             "valued" => LOCAL.replace("local.containerd]\n", "local]\ncontainerd = true\n"),
+            "netns" => {
+                format!("{LOCAL}\n[providers.local.containerd.roles.agent]\nnetwork = \"netns\"\n")
+            }
+            "conf/absent-role" => format!("{LOCAL}\n[providers.local.containerd.roles.nobody]\n"),
             "second" => format!("[providers.remote.containerd]\n\n{LOCAL}"),
             _ => LOCAL.to_owned(),
         };

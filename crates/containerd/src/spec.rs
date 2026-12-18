@@ -1,5 +1,6 @@
 //! OCI runtime specification builder enforcing Pumpkin's sandbox confinement invariants.
 
+use std::borrow::Cow;
 use std::iter;
 use std::num::{NonZeroU32, NonZeroU64};
 
@@ -19,6 +20,18 @@ const _: () = assert!(CPU_PERIOD_MICROS.is_multiple_of(MILLIS_PER_CPU));
 pub const READ_ONLY_TMP: &str = "/tmp";
 
 pub const PUMPKIN_TMPFS_BYTES: u64 = PUMPKIN_BYTES;
+
+/// The size of a container's `/dev/shm` unless its spec sets one, 64 MiB, as Docker and
+/// containerd give one.
+pub const DEFAULT_SHM_BYTES: u64 = 64 << 20;
+
+/// The `args` that the NVIDIA hook takes as a prestart hook, its name first, as the NVIDIA
+/// Container Toolkit's own runtime writes them.
+const NVIDIA_HOOK_ARGS: [&str; 2] = ["nvidia-container-runtime-hook", "prestart"];
+
+/// The driver's capabilities that a container with GPUs gets: CUDA (`compute`), and `nvidia-smi`
+/// and NVML (`utility`), with which `sandboxd` names the GPUs it sees.
+const NVIDIA_DRIVER_CAPABILITIES: &str = "compute,utility";
 
 const OCI_VERSION: &str = "1.0.2";
 
@@ -75,6 +88,20 @@ pub struct Confinement {
     pub network: NetworkMode,
 }
 
+/// The NVIDIA GPUs that a container uses, which NVIDIA Container Toolkit's legacy hook gives it.
+///
+/// The hook runs before the container starts. It reads the devices from the container's
+/// environment, mounts them, the driver's libraries and its tools into the container, and lets its
+/// cgroup use them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NvidiaGpus {
+    /// The hook's absolute path on the host, such as `/usr/bin/nvidia-container-runtime-hook`.
+    pub hook: AbsolutePath,
+    /// The devices, each by its index or UUID as `nvidia-smi` lists it, as
+    /// `NVIDIA_VISIBLE_DEVICES` takes them: at least one, none holding `,`.
+    pub devices: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContainerSpec {
     pub confinement: Confinement,
@@ -84,6 +111,10 @@ pub struct ContainerSpec {
     pub mounts: Vec<BindMount>,
     pub cgroups_path: Option<String>,
     pub hostname: Option<String>,
+    /// The GPUs it uses, if any.
+    pub gpus: Option<NvidiaGpus>,
+    /// The size of its `/dev/shm`, in bytes; without it, [`DEFAULT_SHM_BYTES`].
+    pub shm_bytes: Option<NonZeroU64>,
 }
 
 // JSON structs match OCI runtime-spec field names verbatim:
@@ -97,7 +128,20 @@ struct OciSpec<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     hostname: Option<&'a str>,
     mounts: Vec<OciMount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hooks: Option<OciHooks<'a>>,
     linux: OciLinux<'a>,
+}
+
+#[derive(Serialize)]
+struct OciHooks<'a> {
+    prestart: [OciHook<'a>; 1],
+}
+
+#[derive(Serialize)]
+struct OciHook<'a> {
+    path: &'a str,
+    args: [&'static str; 2],
 }
 
 #[derive(Serialize)]
@@ -112,7 +156,7 @@ struct OciProcess<'a> {
     terminal: bool,
     user: OciUser,
     args: Vec<&'a str>,
-    env: &'a [String],
+    env: Cow<'a, [String]>,
     cwd: &'a str,
     capabilities: OciCapabilities,
     rlimits: [OciRlimit; 1],
@@ -207,27 +251,41 @@ struct OciPids {
 }
 
 /// Builds a confined OCI runtime specification and serializes it as compact JSON for containerd.
+///
+/// A spec with [`ContainerSpec::gpus`] runs the NVIDIA hook before the container starts, with the
+/// devices in `NVIDIA_VISIBLE_DEVICES`; it fails if it names none, or one that holds `,`.
 pub fn build_oci_spec_json(input: &ContainerSpec) -> Result<Vec<u8>, String> {
+    let hooks = input.gpus.as_ref().map(|gpus| OciHooks {
+        prestart: [OciHook {
+            path: gpus.hook.as_str(),
+            args: NVIDIA_HOOK_ARGS,
+        }],
+    });
     let spec = OciSpec {
         oci_version: OCI_VERSION,
-        process: build_process(input),
+        process: build_process(input)?,
         root: OciRoot {
             path: "rootfs",
             readonly: false,
         },
         hostname: input.hostname.as_deref(),
-        mounts: build_mounts(&input.confinement, &input.mounts),
+        mounts: build_mounts(&input.confinement, input.shm_bytes, &input.mounts),
+        hooks,
         linux: build_linux(&input.confinement, input.cgroups_path.as_deref())?,
     };
     serde_json::to_vec(&spec)
         .map_err(|error| format!("serializing the OCI runtime spec failed: {error}"))
 }
 
-fn build_process(input: &ContainerSpec) -> OciProcess<'_> {
+fn build_process(input: &ContainerSpec) -> Result<OciProcess<'_>, String> {
     let args = iter::once(input.argv.program())
         .chain(input.argv.args().iter().map(String::as_str))
         .collect();
-    OciProcess {
+    let env = match &input.gpus {
+        None => Cow::Borrowed(input.env.as_slice()),
+        Some(gpus) => Cow::Owned(gpu_env(&input.env, &gpus.devices)?),
+    };
+    Ok(OciProcess {
         terminal: false,
         user: OciUser {
             uid: input.confinement.uid.get(),
@@ -235,7 +293,7 @@ fn build_process(input: &ContainerSpec) -> OciProcess<'_> {
             additional_gids: &[],
         },
         args,
-        env: &input.env,
+        env,
         cwd: input.cwd.as_str(),
         capabilities: OciCapabilities {
             bounding: &[],
@@ -250,14 +308,46 @@ fn build_process(input: &ContainerSpec) -> OciProcess<'_> {
             soft: 0,
         }],
         no_new_privileges: true,
-    }
+    })
 }
 
-fn build_mounts(confinement: &Confinement, extra: &[BindMount]) -> Vec<OciMount> {
-    let mut mounts = standard_mounts(confinement);
+/// `env` with the variables that the NVIDIA hook reads in place of any that the image sets, such
+/// as `NVIDIA_VISIBLE_DEVICES=all` in NVIDIA's CUDA images, which would give the container every
+/// GPU of the host.
+fn gpu_env(env: &[String], devices: &[String]) -> Result<Vec<String>, String> {
+    if devices.is_empty() || devices.iter().any(|d| d.is_empty() || d.contains(',')) {
+        return Err(format!(
+            "the GPUs {devices:?} are no list for `NVIDIA_VISIBLE_DEVICES`: name one device at \
+             least, each by an index or a UUID without `,`"
+        ));
+    }
+    let replaced = |entry: &&String| {
+        ["NVIDIA_VISIBLE_DEVICES=", "NVIDIA_DRIVER_CAPABILITIES="]
+            .iter()
+            .any(|name| entry.starts_with(name))
+    };
+    let mut env: Vec<String> = env.iter().filter(|e| !replaced(e)).cloned().collect();
+    env.push(format!("NVIDIA_VISIBLE_DEVICES={}", devices.join(",")));
+    env.push(format!(
+        "NVIDIA_DRIVER_CAPABILITIES={NVIDIA_DRIVER_CAPABILITIES}"
+    ));
+    Ok(env)
+}
+
+fn build_mounts(
+    confinement: &Confinement,
+    shm_bytes: Option<NonZeroU64>,
+    extra: &[BindMount],
+) -> Vec<OciMount> {
+    let mut mounts = standard_mounts(confinement, shm_bytes);
     mounts.extend(extra.iter().map(build_bind_mount));
     mounts
 }
+
+const SHM: &str = "/dev/shm";
+
+// `size=65536k` of `/dev/shm` is `DEFAULT_SHM_BYTES`.
+const _: () = assert!(DEFAULT_SHM_BYTES == 65536 << 10);
 
 const STANDARD_MOUNTS: &[(&str, &str, &str, &[&str])] = &[
     ("/proc", "proc", "proc", &["nosuid", "noexec", "nodev"]),
@@ -281,7 +371,7 @@ const STANDARD_MOUNTS: &[(&str, &str, &str, &[&str])] = &[
         ],
     ),
     (
-        "/dev/shm",
+        SHM,
         "tmpfs",
         "shm",
         &["nosuid", "noexec", "nodev", "mode=1777", "size=65536k"],
@@ -312,17 +402,23 @@ const STANDARD_MOUNTS: &[(&str, &str, &str, &[&str])] = &[
     ),
 ];
 
-fn standard_mounts(confinement: &Confinement) -> Vec<OciMount> {
+fn standard_mounts(confinement: &Confinement, shm_bytes: Option<NonZeroU64>) -> Vec<OciMount> {
     let uid_opt = format!("uid={}", confinement.uid.get());
     let gid_opt = format!("gid={}", confinement.gid.get());
     let size_opt = format!("size={PUMPKIN_TMPFS_BYTES}");
     let mut mounts: Vec<OciMount> = STANDARD_MOUNTS
         .iter()
-        .map(|&(dest, kind, src, opts)| OciMount {
-            destination: dest.to_owned(),
-            kind,
-            source: src.to_owned(),
-            options: opts.iter().map(|&opt| opt.to_owned()).collect(),
+        .map(|&(dest, kind, src, opts)| {
+            let options = opts.iter().map(|&opt| match (dest, shm_bytes) {
+                (SHM, Some(bytes)) if opt.starts_with("size=") => format!("size={bytes}"),
+                _ => opt.to_owned(),
+            });
+            OciMount {
+                destination: dest.to_owned(),
+                kind,
+                source: src.to_owned(),
+                options: options.collect(),
+            }
         })
         .collect();
     mounts.push(OciMount {

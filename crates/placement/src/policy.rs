@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
 
-use schema::ir::{AssetPath, CpuFlag, Name};
+use schema::ir::{AssetPath, CpuFlag, Gpu, Name};
 use schema::workflow::{Offers, Resources, Sandbox};
 
 /// How a provider can satisfy a role that fits none of its classes.
@@ -35,6 +35,9 @@ pub struct Policy {
     pub classes: Classes,
     pub companions: Option<CompanionLimit>,
     pub asset_path: Option<AssetCheck>,
+    /// Advice, given the provider's name, for offering GPUs on a provider that offers none until
+    /// its settings list them, for a role that needs one.
+    pub gpus: Option<fn(&Name) -> String>,
 }
 
 impl Policy {
@@ -46,26 +49,27 @@ impl Policy {
     }
 }
 
-/// The host properties known before the provider measures its capacity. A host offers no GPU and
-/// states no CPU model.
+/// The host properties known before the provider measures its capacity. A host states no CPU
+/// model. Each of its classes offers the GPUs that its settings give it, if any.
 pub struct Host {
-    pub class: Name,
     pub policy: Policy,
     pub companions: bool,
     pub assets: bool,
 }
 
 impl Host {
+    /// What a class of the host offers, with `gpu` its GPUs, if any.
     pub fn offers(
         &self,
         cpu_millis: NonZeroU64,
         memory_bytes: NonZeroU64,
         cpu_features: BTreeSet<CpuFlag>,
+        gpu: Option<Gpu>,
     ) -> Offers {
         Offers {
             cpu_millis,
             memory_bytes,
-            gpu: None,
+            gpu,
             cpu_features,
             cpu_model: None,
             companions: self.companions,

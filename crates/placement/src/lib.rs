@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use schema::ir::{JsonPointer, Name};
+use schema::ir::{Gpu, JsonPointer, Name};
 use schema::words;
 use schema::workflow::{At, Class, Offers, ParseError, ParseErrors, Sandbox, Workflow};
 
@@ -29,6 +29,7 @@ impl Offer<'_> {
                 classes: Classes::Configurable(|_, _| true),
                 companions: None,
                 asset_path: None,
+                gpus: None,
             },
         }
     }
@@ -90,16 +91,24 @@ pub fn place<P>(
 }
 
 impl Host {
-    /// Checks the class before its CPU, memory and CPU flags have been measured.
-    pub fn check(&self, workflow: &Workflow, provider: &Name) -> Result<(), ParseErrors> {
-        let candidates = [(
-            Candidate {
-                provider,
-                class: &self.class,
-                policy: self.policy,
-            },
-            self,
-        )];
+    /// Checks `classes`, each a class's name and its GPUs, if any, before their CPU, memory and
+    /// CPU flags have been measured.
+    pub fn check(
+        &self,
+        workflow: &Workflow,
+        provider: &Name,
+        classes: &[(Name, Option<Gpu>)],
+    ) -> Result<(), ParseErrors> {
+        let candidates: Vec<_> = (classes.iter())
+            .map(|(class, gpu)| {
+                let candidate = Candidate {
+                    provider,
+                    class,
+                    policy: self.policy,
+                };
+                (candidate, Facts::Unmeasured(self, gpu.as_ref()))
+            })
+            .collect();
         workflow
             .check_roles(|(role, sandbox)| {
                 select(
@@ -129,18 +138,13 @@ impl Candidate<'_> {
 #[derive(Clone, Copy)]
 enum Facts<'a> {
     Declared(&'a Offers),
-    Unmeasured(&'a Host),
+    /// A class of a host, and its GPUs, if any.
+    Unmeasured(&'a Host, Option<&'a Gpu>),
 }
 
 impl<'a> From<&'a Class> for Facts<'a> {
     fn from(class: &'a Class) -> Self {
         Self::Declared(&class.offers)
-    }
-}
-
-impl<'a> From<&'a Host> for Facts<'a> {
-    fn from(host: &'a Host) -> Self {
-        Self::Unmeasured(host)
     }
 }
 
@@ -221,7 +225,7 @@ fn features(
 ) -> Vec<(Feature, String)> {
     let (holds_companions, holds_assets) = match facts {
         Facts::Declared(offers) => (offers.companions, offers.assets),
-        Facts::Unmeasured(host) => (host.companions, host.assets),
+        Facts::Unmeasured(host, _) => (host.companions, host.assets),
     };
     let mut reasons = Vec::new();
     if companions > 0 {
@@ -262,6 +266,7 @@ fn refusal(
     let needs = &sandbox.needs;
     let fitting: Vec<_> = rejected.iter().filter(|r| r.unmet.is_empty()).collect();
     let mut help = change_features(&fitting);
+    help.extend(add_gpus(sandbox, &rejected, policies));
     help.extend(add_class(sandbox, companions, policies));
     help.extend(misfit::changes(sandbox, companions, &rejected));
     if help.is_empty()
@@ -333,6 +338,28 @@ fn change_features(fitting: &[&Rejected<'_>]) -> Vec<String> {
         help.push("declare no assets".to_owned());
     }
     help
+}
+
+/// Advice to give GPUs to each provider whose settings can, and whose classes offer none, for a
+/// role that needs one.
+fn add_gpus(
+    sandbox: &Sandbox,
+    rejected: &[Rejected<'_>],
+    policies: &[(&Name, Policy)],
+) -> Vec<String> {
+    if sandbox.needs.gpu.is_none() {
+        return Vec::new();
+    }
+    let gpuless = |provider: &Name| {
+        (rejected.iter())
+            .filter(|r| r.candidate.provider == provider)
+            .all(|r| (r.unmet.iter()).any(|need| matches!(need, misfit::Need::Gpu(None))))
+    };
+    (policies.iter())
+        .filter_map(|(name, policy)| Some((name, policy.gpus?)))
+        .filter(|(name, _)| gpuless(name))
+        .map(|(name, advice)| advice(name))
+        .collect()
 }
 
 fn add_class(sandbox: &Sandbox, companions: usize, policies: &[(&Name, Policy)]) -> Option<String> {

@@ -14,7 +14,7 @@ use std::{fs, iter, slice, thread};
 
 use expect_test::{Expect, expect};
 use gateway::{Arrival, IncomingModelRequest, Session};
-use route::{Admission, Answer as Told, Apart, Keep, Key, Route, Upstream, UpstreamUrl};
+use route::{Admission, Answer as Told, Apart, Auth, Keep, Key, Route, Upstream, UpstreamUrl};
 use schema::ir::{Api, ModelBudget};
 use stdx::time::Machine;
 use test_support::http::{read_request, write_chunk};
@@ -473,7 +473,10 @@ fn upstream(case: &Case, key: &Path, address: &str) -> Result<(Route, Upstream),
         Some(Answer::Silent(_, Until::Timeout)) => route::ReadIdle(NonZeroU32::MIN),
         _ => route::ReadIdle::default(),
     };
-    Ok((route, Upstream::new(case.api, &url, &Key::read(key)?, idle)))
+    Ok((
+        route,
+        Upstream::new(case.api, &url, &Key::read(key)?, Auth::Key, idle),
+    ))
 }
 
 fn got((head, body): (String, Vec<u8>), sent: &[u8], first: &mut Option<String>) -> String {

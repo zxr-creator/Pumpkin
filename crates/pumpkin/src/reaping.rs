@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use containerd_provider::Containerd;
+use docker::Docker;
 use ec2::Ec2;
 use modal::Modal;
 use provider::{SandboxId, Sweep};
@@ -367,6 +368,7 @@ struct Reaching {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Reachable {
     Containerd(PathBuf, String),
+    Docker,
     Configured(PathBuf, Name),
 }
 
@@ -394,6 +396,16 @@ impl Reaching {
         Some(reachable)
     }
 
+    /// The local Docker daemon, if `report` is a Docker provider's.
+    fn reach_docker(&mut self, report: &serde_json::Value) -> Option<Reachable> {
+        if report["runtime"].as_str() != Some("docker") {
+            return None;
+        }
+        (self.reached.entry(Reachable::Docker))
+            .or_insert_with(|| Docker::reach().map(|reached| Box::new(reached) as _));
+        Some(Reachable::Docker)
+    }
+
     // Connects via containerd report when present, else via the run's `--config`; outer Err
     // indicates a corrupt record.
     fn reach(
@@ -403,6 +415,9 @@ impl Reaching {
         report: &serde_json::Value,
     ) -> Result<Result<Reachable, String>, String> {
         if let Some(reachable) = self.reach_containerd(report) {
+            return Ok(Ok(reachable));
+        }
+        if let Some(reachable) = self.reach_docker(report) {
             return Ok(Ok(reachable));
         }
         let path = match run_config(record) {
@@ -438,16 +453,21 @@ impl Reaching {
             )
         };
         let reached: Result<Box<dyn Sweep>, String> = match execution {
-            config::Execution::Local { provider, .. } if provider == name => {
+            config::Execution::Local { provider, .. }
+            | config::Execution::Docker { provider, .. }
+                if provider == name =>
+            {
                 return Err(format!(
-                    "{}/provider.json names no containerd endpoint of provider `{name}`, which \
-                     the configuration that ran it, {}, names of kind `containerd`: expected the \
-                     report of a provider of kind `containerd`",
+                    "{}/provider.json names neither the containerd endpoint nor the Docker daemon \
+                     of provider `{name}`, which the configuration that ran it, {}, names of a \
+                     local kind: expected the report of a provider of that kind",
                     record.dir().display(),
                     path.display()
                 ));
             }
-            config::Execution::Local { .. } => return Ok(Err(missing())),
+            config::Execution::Local { .. } | config::Execution::Docker { .. } => {
+                return Ok(Err(missing()));
+            }
             config::Execution::Remote { providers, .. } => match providers.get(name) {
                 None => return Ok(Err(missing())),
                 Some(config::RemoteKind::Ec2 { settings, .. }) => {

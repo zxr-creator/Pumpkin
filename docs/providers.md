@@ -1,14 +1,15 @@
 # Providers and the controller
 
-A provider creates the sandboxes that run a workflow's roles. Pumpkin's providers are containerd, EC2, and Modal. A [controller](glossary.md#controller) is a team's shared machine that runs its members' runs. This page is for the operator choosing providers or sending runs to a controller. It says what each provider isolates, how long a sandbox can last, and what a controller receives.
+A provider creates the sandboxes that run a workflow's roles. Pumpkin's providers are containerd, Docker, EC2, and Modal. A [controller](glossary.md#controller) is a team's shared machine that runs its members' runs. This page is for the operator choosing providers or sending runs to a controller. It says what each provider isolates, how long a sandbox can last, and what a controller receives.
 
-The driver runs on the operator's machine or a controller. BuildKit (`[buildkit]`) builds images for every provider: local runs export and unpack into `[containerd]`, while remote providers (`ec2`, `modal`) export directly to the configured OCI registry. Each sandbox carries its run's tag, so cleanup finds a run's sandboxes even when runs share a provider.
+The driver runs on the operator's machine or a controller. BuildKit (`[buildkit]`) builds images for every provider but Docker: local runs export and unpack into `[containerd]`, while remote providers (`ec2`, `modal`) export directly to the configured OCI registry. The Docker provider builds with Docker's own BuildKit into Docker's image store. Each sandbox carries its run's tag, so cleanup finds a run's sandboxes even when runs share a provider.
 
-| Provider   | A sandbox is                    | Its network reaches        | GPUs | Assets | Companions | If the driver dies, it ends |
-| ---------- | ------------------------------- | -------------------------- | ---- | ------ | ---------- | --------------------------- |
-| Containerd | a local containerd container    | loopback only              | no   | yes    | no         | when the driver exits       |
-| EC2        | a container on its own instance | the gateway only           | no   | no     | no         | by the hard end             |
-| Modal      | a Modal sandbox                 | its own containers and DNS | yes  | yes    | yes        | by the hard end             |
+| Provider   | A sandbox is                    | Its network reaches        | GPUs   | Assets | Companions | If the driver dies, it ends |
+| ---------- | ------------------------------- | -------------------------- | ------ | ------ | ---------- | --------------------------- |
+| Containerd | a local containerd container    | loopback only, by default  | opt-in | yes    | no         | when the driver exits       |
+| Docker     | a local Docker container        | loopback only, by default  | opt-in | yes    | no         | when the driver exits       |
+| EC2        | a container on its own instance | the gateway only           | no     | no     | no         | by the hard end             |
+| Modal      | a Modal sandbox                 | its own containers and DNS | yes    | yes    | yes        | by the hard end             |
 
 ## Placing a run
 
@@ -24,11 +25,66 @@ If Pumpkin selects EC2 for any role, `[gateway] private` is required. Omitting i
 
 ## The containerd provider
 
-The containerd provider runs confined containers on local `containerd` (`[containerd]`) with loopback-only networking. Containers share the host kernel, so an escape reaches the machine and its keys. Its single class, `container`, offers the host's CPUs and memory with no GPU, and mounts assets read-only from `.pumpkin/assets/`.
+The containerd provider runs confined containers on local `containerd` (`[containerd]`) with loopback-only networking. Containers share the host kernel, so an escape reaches the machine and its keys. Its class `container` offers the host's CPUs and memory with no GPU, and mounts assets read-only from `.pumpkin/assets/`.
 
 It must be the only provider in the configuration, paired with `[buildkit]` and `[containerd]` (no `[registries]`), so placement never depends on host memory. To use local and remote providers on one machine, keep separate config files and choose with `--config`.
 
 Each run reserves whole cores until it ends; if too few remain, retry when another run finishes. BuildKit must enable `[worker.containerd]` with the same namespace (`pumpkin` by default).
+
+### GPUs, host directories and networks
+
+Without settings, a sandbox gets no GPU, no host directory, and only its loopback. The operator can give more in the provider's table. `pumpkin help config` lists the keys. The workflow does not change. A role still states the GPUs it needs in `needs.gpu`.
+
+```toml
+[providers.local.containerd.gpus]
+model = "NVIDIA H200 NVL"
+devices = ["0", "1", "2", "3"]
+
+[providers.local.containerd.roles.trainer]
+network = "/run/netns/trainer"
+shm_bytes = 17179869184
+
+[[providers.local.containerd.roles.trainer.mounts]]
+source = "/srv/checkpoints"
+destination = "/checkpoints"
+
+[[providers.local.containerd.roles.trainer.mounts]]
+source = "/srv/team"
+destination = "/team"
+read_only = false
+```
+
+With `gpus`, the provider also offers a class `container-gpu-<n>` for each count of GPUs up to the number of `devices`. Placement matches a role's GPU count and model exactly, so a role that needs one H200 lands in `container-gpu-1`, and a role that needs none stays in `container`. Each run reserves its sandboxes' devices beside their cores, in the same ledger, so no two live sandboxes on the machine hold one device, whichever runs they belong to. A run whose roles need more devices at once than `devices` lists is refused before it starts. As with cores, a run holds its devices until it ends, and the roles of its final call reuse those of its work.
+
+The NVIDIA Container Toolkit must be installed on the host. A role's image needs no driver libraries, which the hook brings, but carries the CUDA libraries that its programs use. The provider runs the toolkit's legacy hook, `nvidia-container-runtime-hook`, before each GPU sandbox starts, with the sandbox's devices in `NVIDIA_VISIBLE_DEVICES` and `NVIDIA_DRIVER_CAPABILITIES=compute,utility`, which replace the image's own values. The hook runs as root before the sandbox's confinement applies, and gives the sandbox the device nodes, the driver's libraries, `nvidia-smi`, and access to the devices in its cgroup. The toolkit's `/etc/nvidia-container-runtime/config.toml` must keep its defaults for `no-cgroups` (false), `accept-nvidia-visible-devices-envvar-when-unprivileged` (true), and `mode` (`auto` or `legacy`). Otherwise the hook ignores the sandbox or refuses it. Each sandbox's `sandboxd` names the GPUs it sees in the run's log, as `sandbox_gpus`.
+
+A role's `mounts` bind host paths into its sandboxes, read-only unless `read_only = false`. Writes to a read-write mount come from the role's user, so give that uid write access to the source. A sandbox's processes can change anything there, and what they write outlives the run.
+
+A role's `network` names a network namespace that the operator made, such as with `ip netns add`. Its sandboxes join it in place of one with only a loopback, and reach whatever it reaches. The route is then no longer the agent's only way out. The sandboxes keep the image's `/etc/resolv.conf`, so mount one that names a resolver the namespace reaches. Sandboxes in one namespace share its loopback, where `sandboxd` serves the model endpoint, so give each role its own namespace, and run one sandbox in it at a time.
+
+Each sandbox's `/dev/shm` holds 64 MiB unless the role's `shm_bytes` says more. PyTorch and vLLM use it to pass tensors between processes. Its pages count against the sandbox's `memory_bytes`.
+
+## The Docker provider
+
+The Docker provider runs each sandbox as a container of the local Docker daemon, for a machine where the operator may use Docker but not containerd's socket. It runs `docker` from `PATH` as the operator, and needs no root, no BuildKit daemon, and no registry. Docker's own BuildKit (`docker buildx build`) builds the images into Docker's image store, so the selected builder must have the `docker` driver. Configure it alone, as `[providers.<name>.docker]`, without `[buildkit]`, `[containerd]` or `[registries]`.
+
+A container runs `sandboxd` from the host's binary, mounted read-only, as the role's user, with no capabilities, `no-new-privileges`, Docker's default seccomp profile, the role's CPU, memory and PID limits on cores of its own, a read-only empty `/tmp`, and `--network none`. It dials the gateway's socket in a directory mounted read-only, as on containerd. Pumpkin creates no privileged container and mounts no Docker socket. Docker's daemon runs as root, so a role whose user is root is root on the files that its mounts hold.
+
+The settings take the containerd provider's `gpus` (without `hook`) and per-role `mounts` and `shm_bytes`, and reserves cores and GPUs in a ledger of its own as that provider does, so no two live sandboxes of its runs hold one device. Docker's `--gpus` gives a sandbox its devices through the NVIDIA Container Toolkit. A role's `network` names a Docker network, such as `bridge`, which its sandboxes join with a loopback each, so they reach the Internet and Docker's DNS while `sandboxd` still serves the model endpoint on their own loopback. `prefix` (`pumpkin-` by default) starts each container's name and the domain of each image's name, `<prefix>pumpkin.invalid`. `pumpkin help config` lists the keys.
+
+```toml
+[providers.local.docker]
+prefix = "cq-pk-"
+
+[providers.local.docker.gpus]
+model = "NVIDIA H200 NVL"
+devices = ["7"]
+
+[providers.local.docker.roles.agent]
+network = "bridge"
+```
+
+Each container carries its run's tag as the label `pumpkin.run`. When the driver dies, `sandboxd` exits, so the container stops; the run's sweep, or `pumpkin reap`, removes it.
 
 ## The EC2 provider
 

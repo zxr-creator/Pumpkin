@@ -11,9 +11,9 @@ use containerd::proto::{
     WaitResponse,
 };
 use containerd::{
-    BindMount, CPU_PERIOD_MICROS, Confinement, ContainerSpec, DEFAULT_PIDS_LIMIT, NetworkMode,
-    PUMPKIN_TMPFS_BYTES, RUNTIME, SNAPSHOTTER, build_oci_spec_json, chain_id, check_cgroup_v2_in,
-    check_seccomp_in, file_stdio_uri,
+    BindMount, CPU_PERIOD_MICROS, Confinement, ContainerSpec, DEFAULT_PIDS_LIMIT,
+    DEFAULT_SHM_BYTES, NetworkMode, NvidiaGpus, PUMPKIN_TMPFS_BYTES, RUNTIME, SNAPSHOTTER,
+    build_oci_spec_json, chain_id, check_cgroup_v2_in, check_seccomp_in, file_stdio_uri,
 };
 use prost::Message as _;
 use schema::ir::{AbsolutePath, Argv};
@@ -60,6 +60,8 @@ fn sample_spec(network: NetworkMode) -> ContainerSpec {
         ],
         cgroups_path: Some("/pumpkin/test-1".to_owned()),
         hostname: Some("sandbox-1".to_owned()),
+        gpus: None,
+        shm_bytes: None,
     }
 }
 
@@ -314,6 +316,103 @@ fn seccomp_profile_matches_containerd_defaults() {
         .unwrap();
     assert_eq!(deny_clone3["action"], "SCMP_ACT_ERRNO");
     assert_eq!(deny_clone3["errnoRet"], 38);
+}
+
+/// The spec of a sandbox with two GPUs, whose image's environment names every GPU, as NVIDIA's
+/// CUDA images do.
+fn gpu_spec() -> ContainerSpec {
+    let mut spec = sample_spec(NetworkMode::None);
+    spec.env.extend([
+        "NVIDIA_VISIBLE_DEVICES=all".to_owned(),
+        "NVIDIA_DRIVER_CAPABILITIES=all".to_owned(),
+        "NVIDIA_REQUIRE_CUDA=cuda>=12.4".to_owned(),
+    ]);
+    spec.gpus = Some(NvidiaGpus {
+        hook: AbsolutePath::from_static("/usr/bin/nvidia-container-runtime-hook"),
+        devices: vec!["3".to_owned(), "GPU-8b6f2a1e".to_owned()],
+    });
+    spec
+}
+
+#[test]
+fn oci_spec_runs_the_nvidia_hook_for_gpus() {
+    let json: Value = serde_json::from_slice(&build_oci_spec_json(&gpu_spec()).unwrap()).unwrap();
+    assert_eq!(
+        json["hooks"],
+        serde_json::json!({ "prestart": [{
+            "path": "/usr/bin/nvidia-container-runtime-hook",
+            "args": ["nvidia-container-runtime-hook", "prestart"],
+        }] })
+    );
+    assert_eq!(
+        json["process"]["env"],
+        serde_json::json!([
+            "PATH=/usr/local/bin:/usr/bin:/bin",
+            "NVIDIA_REQUIRE_CUDA=cuda>=12.4",
+            "NVIDIA_VISIBLE_DEVICES=3,GPU-8b6f2a1e",
+            "NVIDIA_DRIVER_CAPABILITIES=compute,utility",
+        ])
+    );
+    // Apart from the hook and its environment, the sandbox is confined as one without GPUs: the
+    // hook, which runs as root before the container's process starts, grants the devices.
+    let mut plain = gpu_spec();
+    plain.gpus = None;
+    let mut plain: Value = serde_json::from_slice(&build_oci_spec_json(&plain).unwrap()).unwrap();
+    assert!(
+        plain.get("hooks").is_none(),
+        "a spec without GPUs runs no hook"
+    );
+    plain["hooks"] = json["hooks"].clone();
+    plain["process"]["env"] = json["process"]["env"].clone();
+    assert_eq!(plain, json);
+}
+
+#[test]
+fn oci_spec_refuses_an_unlisted_gpu() {
+    for devices in [vec![], vec!["0,1".to_owned()], vec![String::new()]] {
+        let mut spec = gpu_spec();
+        spec.gpus.as_mut().unwrap().devices = devices;
+        let error = build_oci_spec_json(&spec).unwrap_err();
+        assert!(error.contains("NVIDIA_VISIBLE_DEVICES"), "{error}");
+    }
+}
+
+#[test]
+fn oci_spec_sizes_dev_shm() {
+    let shm_options = |spec: &ContainerSpec| {
+        let json: Value = serde_json::from_slice(&build_oci_spec_json(spec).unwrap()).unwrap();
+        let mounts = json["mounts"].as_array().unwrap().clone();
+        let shm = mounts.into_iter().find(|m| m["destination"] == "/dev/shm");
+        shm.unwrap()["options"].clone()
+    };
+    let mut spec = sample_spec(NetworkMode::None);
+    assert_eq!(
+        shm_options(&spec),
+        serde_json::json!(["nosuid", "noexec", "nodev", "mode=1777", "size=65536k"])
+    );
+    assert_eq!(DEFAULT_SHM_BYTES, 64 << 20);
+    spec.shm_bytes = NonZeroU64::new(16 << 30);
+    assert_eq!(
+        shm_options(&spec),
+        serde_json::json!(["nosuid", "noexec", "nodev", "mode=1777", "size=17179869184"])
+    );
+}
+
+#[test]
+fn oci_spec_without_settings_is_unchanged() {
+    use std::fmt::Write as _;
+
+    use sha2::Digest as _;
+    // The SHA-256 of the spec of a sandbox with no GPU and the default `/dev/shm`, as Pumpkin
+    // wrote it before either could be set: those sandboxes' specs stay the same byte for byte.
+    const BEFORE: &str = "ef5232061d44ae1093ba09effdc8458ab76977a724b0ca5f1ddae19bc5348f86";
+    let bytes = build_oci_spec_json(&sample_spec(NetworkMode::None)).unwrap();
+    let digest = sha2::Sha256::digest(&bytes);
+    let hex = digest.iter().fold(String::new(), |mut hex, byte| {
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    });
+    assert_eq!(hex, BEFORE);
 }
 
 #[test]

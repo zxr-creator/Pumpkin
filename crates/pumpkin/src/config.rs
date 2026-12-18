@@ -7,6 +7,7 @@ use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+mod docker_host;
 mod unknown;
 
 use carrier::attested::GatewayAddress;
@@ -25,10 +26,16 @@ pub(crate) enum Execution {
         buildkit: BuildKitConfig,
         containerd: ContainerdConfig,
         provider: Name,
+        settings: containerd_provider::Settings,
     },
     Remote {
         buildkit: BuildKitConfig,
         providers: Providers<RemoteKind>,
+    },
+    /// On the local Docker daemon, which builds the images with its own BuildKit.
+    Docker {
+        provider: Name,
+        settings: docker::Settings,
     },
 }
 
@@ -46,7 +53,7 @@ pub(crate) struct Client {
 }
 
 enum Target {
-    Machine(Config),
+    Machine(Box<Config>),
     Controllers(Controllers),
 }
 
@@ -211,7 +218,8 @@ impl ContainerdConfig {
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum RawKind {
-    Containerd(Empty),
+    Containerd(containerd_provider::Settings),
+    Docker(docker::Settings),
     Ec2(ec2::Settings),
     Modal(modal::Settings),
 }
@@ -226,11 +234,6 @@ pub(crate) enum RemoteKind {
         registry: RegistryConfig,
     },
 }
-
-// Without `deny_unknown_fields`, as `Tables`.
-#[derive(Deserialize)]
-#[serde(expecting = "an empty table, as the provider's kind takes no settings")]
-pub(crate) struct Empty {}
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -252,9 +255,33 @@ struct Upstream {
     url: String,
     // Key stays in a separate file so configs contain no secrets.
     key_file: PathBuf,
+    // Left out of a job when it is `key`, so that a controller that predates it takes the job.
+    #[serde(default, skip_serializing_if = "Auth::is_key")]
+    auth: Auth,
     #[serde(skip_serializing_if = "Option::is_none")]
     idle_read_timeout_seconds: Option<route::ReadIdle>,
     models: Vec<Model>,
+}
+
+/// How an upstream takes its key: `key`, an API key, or `oauth`, an OAuth access token of the
+/// Messages API's ([`route::Auth`]).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Auth {
+    #[default]
+    Key,
+    #[serde(rename = "oauth")]
+    OAuth,
+}
+
+impl Auth {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "`skip_serializing_if` passes the field by reference"
+    )]
+    fn is_key(&self) -> bool {
+        *self == Self::Key
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -274,16 +301,18 @@ impl Execution {
         has_registries: bool,
     ) -> Result<Self, String> {
         containerd.validate()?;
-        let mut local_names: Vec<Name> = Vec::new();
+        let mut local_names: Vec<(Name, containerd_provider::Settings)> = Vec::new();
         let mut remote_names: Vec<(Name, &'static str)> = Vec::new();
         for (name, kind) in raw {
             match kind {
-                RawKind::Containerd(Empty {}) => local_names.push(name),
+                RawKind::Containerd(settings) => local_names.push((name, settings)),
+                RawKind::Docker(_) => remote_names.push((name, "docker")),
                 RawKind::Ec2(_) => remote_names.push((name, "ec2")),
                 RawKind::Modal(_) => remote_names.push((name, "modal")),
             }
         }
-        check_local_providers(&local_names, &remote_names)?;
+        let names: Vec<Name> = local_names.iter().map(|(name, _)| name.clone()).collect();
+        check_local_providers(&names, &remote_names)?;
         if has_registries {
             return Err(
                 "`[registries]` can't be used with `[containerd]`: remove `[registries]`, or \
@@ -291,7 +320,7 @@ impl Execution {
                     .to_owned(),
             );
         }
-        let Some(provider) = local_names.into_iter().next() else {
+        let Some((provider, settings)) = local_names.into_iter().next() else {
             return Err(
                 "`[providers]` names no provider: name one in `[providers.<name>.containerd]`"
                     .to_owned(),
@@ -301,6 +330,7 @@ impl Execution {
             buildkit,
             containerd,
             provider,
+            settings,
         })
     }
 
@@ -317,7 +347,14 @@ impl Execution {
         let mut remote_raw = Vec::new();
         for (name, kind) in raw {
             match kind {
-                RawKind::Containerd(Empty {}) => local_quoted.push(format!("`{name}`")),
+                RawKind::Containerd(_) => local_quoted.push(format!("`{name}`")),
+                RawKind::Docker(_) => {
+                    return Err(format!(
+                        "provider `{name}` is of kind `docker`, which builds with Docker's own \
+                         BuildKit and stands alone: keep `[providers.{name}.docker]` alone, \
+                         without `[buildkit]` or `[registries]`"
+                    ));
+                }
                 RawKind::Ec2(settings) => remote_raw.push((name, RemoteRaw::Ec2(settings))),
                 RawKind::Modal(settings) => remote_raw.push((name, RemoteRaw::Modal(settings))),
             }
@@ -533,9 +570,21 @@ impl Upstreams {
         let Upstream {
             url,
             key_file,
+            auth,
             idle_read_timeout_seconds,
             models,
         } = upstream;
+        let auth = match (auth, api) {
+            (Auth::Key, _) => route::Auth::Key,
+            (Auth::OAuth, Api::Messages) => route::Auth::OAuth,
+            (Auth::OAuth, Api::Responses | Api::Chat | Api::GenerateContent) => {
+                return Err(format!(
+                    "the upstream `{name}` takes an OAuth token (`auth = \"oauth\"`), which only \
+                     the Messages API takes, but the workflow's route reaches it through the \
+                     `{api}` API: route its models through `messages`, or give it an API key"
+                ));
+            }
+        };
         let models = models
             .iter()
             .map(|model| (model.name.clone(), model.upstream_name.clone()));
@@ -544,6 +593,7 @@ impl Upstreams {
             api: *api,
             url: UpstreamUrl::try_from(endpoint(url, *api))?,
             key: Key::read(key_file)?,
+            auth,
             read_idle: idle_read_timeout_seconds.unwrap_or_default(),
             models: models.collect(),
             headers: Headers {
@@ -613,14 +663,17 @@ pub(crate) struct ForCheck {
 
 pub(crate) fn for_check(path: &Path) -> Result<ForCheck, String> {
     Ok(match target(path, &text(path)?)? {
-        Target::Machine(Config {
-            execution,
-            gateway,
-            upstreams,
-        }) => ForCheck {
-            upstreams,
-            local: Some((execution, gateway)),
-        },
+        Target::Machine(config) => {
+            let Config {
+                execution,
+                gateway,
+                upstreams,
+            } = *config;
+            ForCheck {
+                upstreams,
+                local: Some((execution, gateway)),
+            }
+        }
         Target::Controllers(Controllers { upstreams, .. }) => ForCheck {
             upstreams,
             local: None,
@@ -630,7 +683,7 @@ pub(crate) fn for_check(path: &Path) -> Result<ForCheck, String> {
 
 pub(crate) fn parse(path: &Path, text: &str) -> Result<Config, String> {
     match target(path, text)? {
-        Target::Machine(config) => Ok(config),
+        Target::Machine(config) => Ok(*config),
         Target::Controllers(_) => Err(format!(
             "{}: it names `[controllers]`, and so no local providers of this machine's: name a \
              configuration with `[buildkit]` with `--config`",
@@ -765,11 +818,11 @@ fn target(path: &Path, text: &str) -> Result<Target, String> {
         );
     }
     let execution = execution_of(path, containerd, buildkit, registries, providers)?;
-    Ok(Target::Machine(Config {
+    Ok(Target::Machine(Box::new(Config {
         execution,
         gateway: gateway.unwrap_or_default(),
         upstreams,
-    }))
+    })))
 }
 
 fn execution_of(
@@ -786,6 +839,15 @@ fn execution_of(
             path.display()
         )
     };
+    let mut providers = providers;
+    if let Some(raw) = providers.take_if(|raw| docker_host::named(raw)) {
+        let beside = [
+            ("`[buildkit]`", buildkit.is_some()),
+            ("`[containerd]`", containerd.is_some()),
+            ("`[registries]`", registries.is_some()),
+        ];
+        return docker_host::execution(raw, &beside).context(path.display());
+    }
     let Some(buildkit) = buildkit else {
         if containerd.is_some() {
             return Err(format!(

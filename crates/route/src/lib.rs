@@ -18,8 +18,8 @@ mod usage;
 
 pub use closure::{Closed, Headers, MAX_DROPPED_HEADERS, Refusal, Route};
 pub use upstream::{
-    Admission, Answer, Bar, BodyEnd, BodyStep, Cut, Key, ReadIdle, ReadWait, ResponseBody, Serving,
-    Upstream, UpstreamUrl, serve,
+    Admission, Answer, Auth, Bar, BodyEnd, BodyStep, Cut, Key, OAUTH_BETA, ReadIdle, ReadWait,
+    ResponseBody, Serving, Upstream, UpstreamUrl, serve,
 };
 
 /// Where [`serve`] keeps a model exchange as it passes, for the run's record.

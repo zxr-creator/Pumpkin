@@ -13,6 +13,7 @@ use std::time::SystemTime;
 use carrier::attested::{GatewayAddress, Listener};
 use carrier::tunnel::Dialer;
 use containerd_provider::{AssetCache, Containerd};
+use docker::Docker;
 use ec2::Ec2;
 use engine::{BuildKit, Registry, RegistryTarget};
 use lang::SourceMap;
@@ -378,6 +379,7 @@ struct LocalExecution {
     buildkit: engine::BuildKitConfig,
     containerd: config::ContainerdConfig,
     provider: Name,
+    settings: containerd_provider::Settings,
 }
 
 fn prepare_local<'e>(
@@ -392,10 +394,16 @@ fn prepare_local<'e>(
         buildkit: bk_config,
         containerd: cd_config,
         provider,
+        settings,
     } = local;
-    containerd_provider::HOST
-        .check(&task.workflow, &provider)
-        .map_err(|errors| misplaced(errors, &task.source_map, offered))?;
+    check_local(
+        &task.workflow,
+        &task.source_map,
+        &provider,
+        &settings,
+        offered,
+    )?;
+    settings.check_host(&provider).context(offered.source())?;
     let buildkit = buildkit_slot.insert(crate::buildkit_builder(bk_config, reader)?);
     buildkit.check_containerd_worker(&cd_config.namespace)?;
     let client = Arc::new(
@@ -404,8 +412,13 @@ fn prepare_local<'e>(
     );
     let workspace = Workspace::find()?;
     let assets = AssetCache::new(&workspace.assets());
-    let local = Containerd::connect(Arc::clone(&client), assets, workspace.containerd_logs())
-        .context(format_args!("reaching provider `{provider}` failed"))?;
+    let local = Containerd::connect(
+        Arc::clone(&client),
+        assets,
+        workspace.containerd_logs(),
+        settings,
+    )
+    .context(format_args!("reaching provider `{provider}` failed"))?;
     let (placed, placed_on) = placement::place(
         task.workflow,
         BTreeMap::from([(provider, Connected::Containerd(local))]),
@@ -417,6 +430,46 @@ fn prepare_local<'e>(
     .map_err(|errors| misplaced(errors, &task.source_map, offered))?;
     check_fits(&placed, &placed_on, &task.source_map, offered)?;
     let built = build_containerd_images(id, task.images, placed, buildkit, client, reader)?;
+    Ok((placed_on, None, built))
+}
+
+/// Places the task's roles on the local Docker daemon, provider `provider` with `settings`, and
+/// builds their images with Docker's own BuildKit, which `buildkit_slot` then holds.
+fn prepare_docker<'e>(
+    task: star::Task<'_>,
+    provider: Name,
+    settings: docker::Settings,
+    offered: &Offered<'_>,
+    buildkit_slot: &'e mut Option<BuildKit>,
+) -> Result<BuiltExecution<'e>, String> {
+    check_docker(
+        &task.workflow,
+        &task.source_map,
+        &provider,
+        &settings,
+        offered,
+    )?;
+    settings.check_host(&provider).context(offered.source())?;
+    let workspace = Workspace::find()?;
+    let builder = BuildKit::docker(&workspace.buildkit(), settings.prefix());
+    let buildkit = buildkit_slot.insert(builder.context(offered.source())?);
+    let assets = AssetCache::new(&workspace.assets());
+    let local = Docker::connect(assets, settings)
+        .context(format_args!("reaching provider `{provider}` failed"))?;
+    let (placed, placed_on) = placement::place(
+        task.workflow,
+        BTreeMap::from([(provider, Connected::Docker(local))]),
+        |c| placement::Offer {
+            classes: &c.provider().ready().classes,
+            policy: docker::HOST.policy,
+        },
+    )
+    .map_err(|errors| misplaced(errors, &task.source_map, offered))?;
+    check_fits(&placed, &placed_on, &task.source_map, offered)?;
+    let built = task
+        .images
+        .build(placed, star::BuildMode::Docker { buildkit })?
+        .map(|(placed, sources, _)| (placed, sources));
     Ok((placed_on, None, built))
 }
 
@@ -476,6 +529,7 @@ fn build<'e>(
             buildkit: bk_config,
             containerd,
             provider,
+            settings,
         } => prepare_local(
             id,
             task,
@@ -483,6 +537,7 @@ fn build<'e>(
                 buildkit: bk_config,
                 containerd,
                 provider,
+                settings,
             },
             offered,
             buildkit,
@@ -494,6 +549,9 @@ fn build<'e>(
         } => prepare_remote(
             task, bk_config, &providers, &gateway, offered, buildkit, reader,
         )?,
+        config::Execution::Docker { provider, settings } => {
+            prepare_docker(task, provider, settings, offered, buildkit)?
+        }
     };
     let (placed, sources) = match built {
         Ok(built) => built,
@@ -592,17 +650,52 @@ pub(crate) fn check_placement(
 ) -> Result<(), String> {
     let offered = Offered::Here { entry, config };
     match execution {
-        config::Execution::Local { provider, .. } => containerd_provider::HOST
-            .check(&workflow, provider)
-            .map_err(|errors| misplaced(errors, source_map, &offered)),
+        config::Execution::Local {
+            provider, settings, ..
+        } => check_local(&workflow, source_map, provider, settings, &offered),
         config::Execution::Remote { providers, .. } => {
             select_remote(workflow, source_map, providers, gateway, &offered).map(drop)
+        }
+        config::Execution::Docker { provider, settings } => {
+            check_docker(&workflow, source_map, provider, settings, &offered)
         }
     }
 }
 
+/// Fails if the workflow's roles fit no class of the Docker provider `provider`, whose settings
+/// are `settings`, or if those settings name what the workflow lacks; checks nothing of this
+/// machine's.
+fn check_docker(
+    workflow: &Workflow,
+    source_map: &SourceMap,
+    provider: &Name,
+    settings: &docker::Settings,
+    offered: &Offered<'_>,
+) -> Result<(), String> {
+    docker::HOST
+        .check(workflow, provider, &settings.classes())
+        .map_err(|errors| misplaced(errors, source_map, offered))?;
+    settings.check(provider, workflow).context(offered.source())
+}
+
+/// Fails if the workflow's roles fit no class of the local provider `provider`, whose settings are
+/// `settings`, or if those settings name what the workflow lacks; checks nothing of this machine's.
+fn check_local(
+    workflow: &Workflow,
+    source_map: &SourceMap,
+    provider: &Name,
+    settings: &containerd_provider::Settings,
+    offered: &Offered<'_>,
+) -> Result<(), String> {
+    containerd_provider::HOST
+        .check(workflow, provider, &settings.classes())
+        .map_err(|errors| misplaced(errors, source_map, offered))?;
+    settings.check(provider, workflow).context(offered.source())
+}
+
 enum Connected<'e> {
     Containerd(Containerd),
+    Docker(Docker),
     Ec2(Ec2<'e>),
     Modal(Modal),
 }
@@ -611,16 +704,17 @@ impl Connected<'_> {
     fn provider(&self) -> &dyn Provider {
         match self {
             Self::Containerd(containerd) => containerd,
+            Self::Docker(docker) => docker,
             Self::Ec2(ec2) => ec2,
             Self::Modal(modal) => modal,
         }
     }
 
     /// Whether publishing its sandboxes' images verifies exported manifests (EC2) or imports them
-    /// from the registry (Modal), rather than running local containerd images directly.
+    /// from the registry (Modal), rather than running local containerd or Docker images directly.
     fn pushes(&self) -> bool {
         match self {
-            Self::Containerd(_) => false,
+            Self::Containerd(_) | Self::Docker(_) => false,
             Self::Ec2(_) | Self::Modal(_) => true,
         }
     }

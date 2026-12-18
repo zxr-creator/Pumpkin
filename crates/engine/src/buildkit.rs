@@ -1,4 +1,5 @@
-//! Standalone BuildKit daemon backend for exporting images to local containerd or OCI registries.
+//! BuildKit backend for exporting images to local containerd or OCI registries, through a
+//! standalone daemon, or to the local Docker daemon's image store, through Docker's own BuildKit.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -185,10 +186,31 @@ impl RegistryTargets {
     }
 }
 
-/// A standalone `buildkitd` daemon reached through `buildctl`.
+/// Where a [`BuildKit`] builds.
+#[derive(Debug)]
+enum Builder {
+    /// A standalone `buildkitd` daemon, reached through `buildctl`.
+    Daemon(BuildKitHost),
+    /// The local Docker daemon's own BuildKit, reached through `docker buildx build`, which keeps
+    /// what it builds in Docker's image store, each image named in `registry`, a non-routable
+    /// domain, as [`local_image_name`] names one in [`LOCAL_REGISTRY`].
+    Docker { registry: String },
+}
+
+impl fmt::Display for Builder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Daemon(host) => write!(f, "the BuildKit daemon at `{host}`"),
+            Self::Docker { .. } => f.write_str("Docker's BuildKit"),
+        }
+    }
+}
+
+/// A BuildKit that builds images: a standalone `buildkitd` daemon reached through `buildctl`, or
+/// Docker's own ([`BuildKit::docker`]).
 #[derive(Debug)]
 pub struct BuildKit {
-    host: BuildKitHost,
+    builder: Builder,
     platforms: Vec<Platform>,
     containerd_namespaces: Vec<String>,
     dir: PathBuf,
@@ -234,7 +256,7 @@ impl BuildKit {
             containerd_namespaces,
         } = parse_workers(&stdout, &host)?;
         Ok(Self {
-            host,
+            builder: Builder::Daemon(host),
             platforms,
             containerd_namespaces,
             dir: dir.to_owned(),
@@ -242,25 +264,102 @@ impl BuildKit {
         })
     }
 
+    /// The local Docker daemon's BuildKit, which `docker buildx build` reaches as this user, with
+    /// its scratch files in `dir`. It names each image it builds in the domain `<prefix>` then
+    /// `pumpkin.invalid`, so `prefix` is lowercase ASCII letters, digits and `-`, as a domain's
+    /// start may be. It fails unless the selected builder has Docker's own driver, `docker`, which
+    /// keeps what it builds in Docker's image store, where `docker run` finds it.
+    pub fn docker(dir: &Path, prefix: &str) -> Result<Self, String> {
+        let domain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+        if !prefix.chars().all(domain) || prefix.starts_with('-') {
+            return Err(format!(
+                "`{}` can't start a domain that names images: use lowercase ASCII letters, digits \
+                 and `-`, not first",
+                prefix.escape_debug()
+            ));
+        }
+        let mut command = process::command("docker", Environment::Inherited);
+        command.args(["buildx", "inspect"]);
+        let output = process::run(
+            &mut command,
+            Run::new(Bound::Within(CALL_TIMEOUT), Echo::Silent).named("docker buildx inspect"),
+        )
+        .map_err(|error| {
+            format!(
+                "reaching Docker's BuildKit failed: {}: expected `docker buildx` to work for this \
+                 user",
+                fix_reported(&error)
+            )
+        })?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let driver = (stdout.lines())
+            .find_map(|line| line.strip_prefix("Driver:"))
+            .map(str::trim);
+        if driver != Some("docker") {
+            return Err(format!(
+                "Docker's selected builder has the driver `{}`, which keeps what it builds apart \
+                 from Docker's image store: select the daemon's own builder with `docker buildx \
+                 use default`",
+                driver.unwrap_or("unknown")
+            ));
+        }
+        Ok(Self {
+            builder: Builder::Docker {
+                registry: format!("{prefix}{LOCAL_REGISTRY}"),
+            },
+            platforms: Vec::new(),
+            containerd_namespaces: Vec::new(),
+            dir: dir.to_owned(),
+            staging: Staging::InEngineDir,
+        })
+    }
+
     /// Verifies that the daemon has a `[worker.containerd]` worker writing into `namespace`.
     pub fn check_containerd_worker(&self, namespace: &str) -> Result<(), String> {
+        let host = self.daemon()?;
         if self.containerd_namespaces.iter().any(|ns| ns == namespace) {
             return Ok(());
         }
         if self.containerd_namespaces.is_empty() {
             return Err(format!(
-                "the BuildKit daemon at `{}` has no containerd worker: enable \
-                 `[worker.containerd]` with `namespace = \"{namespace}\"` in `buildkitd.toml`",
-                self.host
+                "the BuildKit daemon at `{host}` has no containerd worker: enable \
+                 `[worker.containerd]` with `namespace = \"{namespace}\"` in `buildkitd.toml`"
             ));
         }
         Err(format!(
-            "the BuildKit daemon at `{}` uses containerd namespace(s) {} instead of \
+            "the BuildKit daemon at `{host}` uses containerd namespace(s) {} instead of \
              `{namespace}`: set `[worker.containerd] namespace = \"{namespace}\"` in \
              `buildkitd.toml` or match `[containerd] namespace`",
-            self.host,
             self.containerd_namespaces.join(", ")
         ))
+    }
+
+    /// The standalone daemon it builds on; fails for Docker's BuildKit, which exports only into
+    /// Docker's image store.
+    fn daemon(&self) -> Result<&BuildKitHost, String> {
+        match &self.builder {
+            Builder::Daemon(host) => Ok(host),
+            Builder::Docker { .. } => Err(
+                "Docker's BuildKit exports only into Docker's image store: name a standalone \
+                 BuildKit daemon in `[buildkit]` to export to containerd or a registry"
+                    .to_owned(),
+            ),
+        }
+    }
+
+    /// Whether it builds on Docker's BuildKit ([`BuildKit::docker`]).
+    pub(crate) fn is_docker(&self) -> bool {
+        matches!(self.builder, Builder::Docker { .. })
+    }
+
+    /// The name in Docker's image store of a build of `repository` with input `digest`, as
+    /// [`local_image_name`] names one in local containerd, but in the domain that
+    /// [`BuildKit::docker`] was given.
+    pub(crate) fn docker_image_name(&self, repository: &str, digest: &Tag) -> String {
+        match &self.builder {
+            Builder::Docker { registry } => format!("{registry}/{repository}:{digest}"),
+            Builder::Daemon(_) => local_image_name(repository, digest),
+        }
     }
 
     /// Stages build contexts in `dir`, keeping them off the builder's own directory.
@@ -274,10 +373,6 @@ impl BuildKit {
         self
     }
 
-    pub fn host(&self) -> &BuildKitHost {
-        &self.host
-    }
-
     fn check_platform_supported(&self, platform: &Platform) -> Result<(), String> {
         if self.platforms.is_empty() || self.platforms.contains(platform) {
             return Ok(());
@@ -289,8 +384,8 @@ impl BuildKit {
             .collect::<Vec<_>>()
             .join(", ");
         Err(format!(
-            "the BuildKit daemon at `{}` does not support `{platform}` (supported: {supported})",
-            self.host,
+            "{} does not support `{platform}` (supported: {supported})",
+            self.builder,
         ))
     }
 
@@ -303,6 +398,13 @@ impl BuildKit {
         let (dockerfile_dir, filename) = match launch.recipe {
             Recipe::File(path) => (stage, path.as_str()),
             Recipe::Text(_) => (scratch.build_dir(), "Dockerfile"),
+        };
+        let host = match &self.builder {
+            Builder::Daemon(host) => host,
+            Builder::Docker { .. } => {
+                let dockerfile = dockerfile_dir.join(filename);
+                return launch_docker(scratch, stage, &dockerfile, launch);
+            }
         };
         let docker_cfg = scratch.build_dir().join("docker");
         write_docker_config(&docker_cfg, launch.helpers)?;
@@ -341,7 +443,7 @@ impl BuildKit {
         let output = scratch.build_dir().join("output");
         let file = File::create(&output).context(output.display())?;
         let errors = file.try_clone().context(output.display())?;
-        let mut command = buildctl_command(&self.host, &docker_cfg, args);
+        let mut command = buildctl_command(host, &docker_cfg, args);
         stdx::process::spawn_group(&mut command, Stdio::null(), file.into(), errors.into())
     }
 
@@ -357,6 +459,7 @@ impl BuildKit {
             return Err(WaitError::Interrupted);
         }
         let platform = Platform::sandboxd();
+        self.daemon().map_err(WaitError::Failed)?;
         self.check_platform_supported(&platform)
             .map_err(WaitError::Failed)?;
         let tag = sandboxd_tag(binaries).map_err(WaitError::Failed)?;
@@ -383,6 +486,7 @@ impl BuildKit {
         target: &RegistryTarget,
         tag: &Tag,
     ) -> Result<String, String> {
+        let host = self.daemon()?;
         let targets = RegistryTargets::single(target.clone());
         let helpers = collect_target_helpers(&targets);
         // Named by tag so BuildKit's filesync cache never mistakes different binaries with
@@ -399,7 +503,7 @@ impl BuildKit {
         let context_mount = local_mount("context", &stage);
         let dockerfile_mount = local_mount("dockerfile", &stage);
         let mut command = buildctl_command(
-            &self.host,
+            host,
             &docker_cfg,
             [
                 OsStr::new("build"),
@@ -592,6 +696,60 @@ pub(crate) fn parse_metadata_digest(bytes: &[u8], path: &Path) -> Result<Image, 
     Image::try_from(digest.trim().to_owned())
 }
 
+/// Starts `docker buildx build` of `stage`, with the recipe at `dockerfile`, as `launch` says, in
+/// its own process group, writing its output to the scratch's `output`.
+fn launch_docker(
+    scratch: &Scratch,
+    stage: &Path,
+    dockerfile: &Path,
+    launch: &LaunchSpec<'_>,
+) -> Result<std::process::Child, String> {
+    let Given {
+        target,
+        args,
+        contexts,
+    } = launch.given;
+    let mut words: Vec<OsString> = [
+        "buildx",
+        "build",
+        "--progress=plain",
+        "--provenance=false",
+        "--platform",
+    ]
+    .map(OsString::from)
+    .into();
+    words.push(launch.platform.to_string().into());
+    words.extend(["--file".into(), dockerfile.as_os_str().to_owned()]);
+    let time = format!("SOURCE_DATE_EPOCH={}", BUILD_TIME.as_secs());
+    words.extend(["--build-arg".into(), time.into()]);
+    if let Some(target) = target {
+        words.extend(["--target".into(), target.to_string().into()]);
+    }
+    for (name, value) in args {
+        words.extend(["--build-arg".into(), format!("{name}={value}").into()]);
+    }
+    for (name, built) in contexts {
+        let context = format!("{name}=docker-image://{}", built.context_ref());
+        words.extend(["--build-context".into(), context.into()]);
+    }
+    let metadata = scratch.build_dir().join("metadata.json");
+    words.extend([
+        "--output".into(),
+        launch.output_spec.into(),
+        "--metadata-file".into(),
+        metadata.into_os_string(),
+        stage.as_os_str().to_owned(),
+    ]);
+    let output = scratch.build_dir().join("output");
+    let file = File::create(&output).context(output.display())?;
+    let errors = file.try_clone().context(output.display())?;
+    // Inherited, so that `docker` finds its daemon and configuration as this user's other
+    // commands do.
+    let mut command = process::command("docker", Environment::Inherited);
+    command.args(words);
+    stdx::process::spawn_group(&mut command, Stdio::null(), file.into(), errors.into())
+}
+
 fn local_mount(name: &str, dir: &Path) -> OsString {
     let mut arg = OsString::from(name);
     arg.push("=");
@@ -619,6 +777,11 @@ fn buildctl_opts_for_given(given: &Given<&Built>) -> Vec<String> {
         ]);
     }
     opts
+}
+
+/// The output of a build into Docker's image store, named `name`.
+pub(crate) fn docker_output_spec(name: &str) -> String {
+    format!("type=image,name={name}")
 }
 
 pub(crate) fn local_output_spec(name: &str) -> String {

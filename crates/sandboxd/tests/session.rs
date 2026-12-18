@@ -1551,6 +1551,8 @@ impl Network {
             mounts,
             cgroups_path: None,
             hostname: Some(host.to_owned()),
+            gpus: None,
+            shm_bytes: None,
         };
 
         let config = containerd::RunConfig {

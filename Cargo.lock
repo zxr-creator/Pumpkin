@@ -372,6 +372,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aeda16ab4059c5fd2a83f2b9c9e9c981327b18aa8e3b313f7e6563799d4f093e"
 
 [[package]]
+name = "docker"
+version = "0.0.0"
+dependencies = [
+ "containerd",
+ "containerd-provider",
+ "placement",
+ "provider",
+ "schema",
+ "serde",
+ "serde_json",
+ "sha2",
+ "stdx",
+]
+
+[[package]]
 name = "ec2"
 version = "0.0.0"
 dependencies = [
@@ -859,6 +874,7 @@ dependencies = [
  "clap",
  "containerd",
  "containerd-provider",
+ "docker",
  "ec2",
  "engine",
  "expect-test",

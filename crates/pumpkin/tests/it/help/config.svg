@@ -1,4 +1,4 @@
-<svg width="740px" height="4952px" xmlns="http://www.w3.org/2000/svg">
+<svg width="740px" height="7076px" xmlns="http://www.w3.org/2000/svg">
   <style>
     .fg { fill: #AAAAAA }
     .bg { fill: #000000 }
@@ -24,547 +24,783 @@
 </tspan>
     <tspan x="10px" y="64px"><tspan>below list the accepted keys. For local containerd runs, use [buildkit] and</tspan>
 </tspan>
-    <tspan x="10px" y="82px"><tspan>[containerd] with one containerd provider. For remote providers (ec2, modal),</tspan>
+    <tspan x="10px" y="82px"><tspan>[containerd] with one containerd provider. For local Docker runs, use one docker</tspan>
 </tspan>
-    <tspan x="10px" y="100px"><tspan>use [buildkit] with [registries.&lt;name&gt;], [providers.&lt;name&gt;.&lt;kind&gt;], and</tspan>
+    <tspan x="10px" y="100px"><tspan>provider alone, without [buildkit]. For remote providers (ec2, modal), use</tspan>
 </tspan>
-    <tspan x="10px" y="118px"><tspan>[gateway] when needed. For controller runs, use [controllers.&lt;name&gt;]. All forms</tspan>
+    <tspan x="10px" y="118px"><tspan>[buildkit] with [registries.&lt;name&gt;], [providers.&lt;name&gt;.&lt;kind&gt;], and [gateway]</tspan>
 </tspan>
-    <tspan x="10px" y="136px"><tspan>accept [upstreams.&lt;name&gt;].</tspan>
+    <tspan x="10px" y="136px"><tspan>when needed. For controller runs, use [controllers.&lt;name&gt;]. All forms accept</tspan>
 </tspan>
-    <tspan x="10px" y="154px">
+    <tspan x="10px" y="154px"><tspan>[upstreams.&lt;name&gt;].</tspan>
 </tspan>
-    <tspan x="10px" y="172px"><tspan>Example, of a machine whose runs go to EC2 and Modal:</tspan>
+    <tspan x="10px" y="172px">
 </tspan>
-    <tspan x="10px" y="190px">
+    <tspan x="10px" y="190px"><tspan>Example, of a machine whose runs go to EC2 and Modal:</tspan>
 </tspan>
-    <tspan x="10px" y="208px"><tspan>  [buildkit]</tspan>
+    <tspan x="10px" y="208px">
 </tspan>
-    <tspan x="10px" y="226px"><tspan>  host = "unix:///run/buildkit/buildkitd.sock"</tspan>
+    <tspan x="10px" y="226px"><tspan>  [buildkit]</tspan>
 </tspan>
-    <tspan x="10px" y="244px">
+    <tspan x="10px" y="244px"><tspan>  host = "unix:///run/buildkit/buildkitd.sock"</tspan>
 </tspan>
-    <tspan x="10px" y="262px"><tspan>  [registries.aws]</tspan>
+    <tspan x="10px" y="262px">
 </tspan>
-    <tspan x="10px" y="280px"><tspan>  address = "123456789012.dkr.ecr.us-west-1.amazonaws.com"</tspan>
+    <tspan x="10px" y="280px"><tspan>  [registries.aws]</tspan>
 </tspan>
-    <tspan x="10px" y="298px"><tspan>  credential_helper = "ecr-login"</tspan>
+    <tspan x="10px" y="298px"><tspan>  address = "123456789012.dkr.ecr.us-west-1.amazonaws.com"</tspan>
 </tspan>
-    <tspan x="10px" y="316px">
+    <tspan x="10px" y="316px"><tspan>  credential_helper = "ecr-login"</tspan>
 </tspan>
-    <tspan x="10px" y="334px"><tspan>  [providers.aws.ec2]</tspan>
+    <tspan x="10px" y="334px">
 </tspan>
-    <tspan x="10px" y="352px"><tspan>  region = "us-west-1"</tspan>
+    <tspan x="10px" y="352px"><tspan>  [providers.aws.ec2]</tspan>
 </tspan>
-    <tspan x="10px" y="370px">
+    <tspan x="10px" y="370px"><tspan>  region = "us-west-1"</tspan>
 </tspan>
-    <tspan x="10px" y="388px"><tspan>  [providers.aws.ec2.images]</tspan>
+    <tspan x="10px" y="388px">
 </tspan>
-    <tspan x="10px" y="406px"><tspan>  registry = "aws"</tspan>
+    <tspan x="10px" y="406px"><tspan>  [providers.aws.ec2.images]</tspan>
 </tspan>
-    <tspan x="10px" y="424px"><tspan>  roles = "pumpkin/roles"</tspan>
+    <tspan x="10px" y="424px"><tspan>  registry = "aws"</tspan>
 </tspan>
-    <tspan x="10px" y="442px"><tspan>  sandboxd = "pumpkin/sandboxd"</tspan>
+    <tspan x="10px" y="442px"><tspan>  roles = "pumpkin/roles"</tspan>
 </tspan>
-    <tspan x="10px" y="460px">
+    <tspan x="10px" y="460px"><tspan>  sandboxd = "pumpkin/sandboxd"</tspan>
 </tspan>
-    <tspan x="10px" y="478px"><tspan>  [providers.aws.ec2.timer]</tspan>
+    <tspan x="10px" y="478px">
 </tspan>
-    <tspan x="10px" y="496px"><tspan>  group = "pumpkin"</tspan>
+    <tspan x="10px" y="496px"><tspan>  [providers.aws.ec2.timer]</tspan>
 </tspan>
-    <tspan x="10px" y="514px"><tspan>  role_arn = "arn:aws:iam::123456789012:role/pumpkin-timer"</tspan>
+    <tspan x="10px" y="514px"><tspan>  group = "pumpkin"</tspan>
 </tspan>
-    <tspan x="10px" y="532px">
+    <tspan x="10px" y="532px"><tspan>  role_arn = "arn:aws:iam::123456789012:role/pumpkin-timer"</tspan>
 </tspan>
-    <tspan x="10px" y="550px"><tspan>  [providers.aws.ec2.classes.cpu]</tspan>
+    <tspan x="10px" y="550px">
 </tspan>
-    <tspan x="10px" y="568px"><tspan>  template = "lt-0123456789abcdef0"</tspan>
+    <tspan x="10px" y="568px"><tspan>  [providers.aws.ec2.classes.cpu]</tspan>
 </tspan>
-    <tspan x="10px" y="586px"><tspan>  version = 1</tspan>
+    <tspan x="10px" y="586px"><tspan>  template = "lt-0123456789abcdef0"</tspan>
 </tspan>
-    <tspan x="10px" y="604px"><tspan>  vcpus = 8</tspan>
+    <tspan x="10px" y="604px"><tspan>  version = 1</tspan>
 </tspan>
-    <tspan x="10px" y="622px"><tspan>  memory_mib = 16384</tspan>
+    <tspan x="10px" y="622px"><tspan>  vcpus = 8</tspan>
 </tspan>
-    <tspan x="10px" y="640px"><tspan>  cpu_features = ["avx2"]</tspan>
+    <tspan x="10px" y="640px"><tspan>  memory_mib = 16384</tspan>
 </tspan>
-    <tspan x="10px" y="658px">
+    <tspan x="10px" y="658px"><tspan>  cpu_features = ["avx2"]</tspan>
 </tspan>
-    <tspan x="10px" y="676px"><tspan>  [providers.gpus.modal]</tspan>
+    <tspan x="10px" y="676px">
 </tspan>
-    <tspan x="10px" y="694px"><tspan>  profile = "pumpkin"</tspan>
+    <tspan x="10px" y="694px"><tspan>  [providers.gpus.modal]</tspan>
 </tspan>
-    <tspan x="10px" y="712px"><tspan>  dials_from = "203.0.113.7"</tspan>
+    <tspan x="10px" y="712px"><tspan>  profile = "pumpkin"</tspan>
 </tspan>
-    <tspan x="10px" y="730px">
+    <tspan x="10px" y="730px"><tspan>  dials_from = "203.0.113.7"</tspan>
 </tspan>
-    <tspan x="10px" y="748px"><tspan>  [providers.gpus.modal.images]</tspan>
+    <tspan x="10px" y="748px">
 </tspan>
-    <tspan x="10px" y="766px"><tspan>  registry = "aws"</tspan>
+    <tspan x="10px" y="766px"><tspan>  [providers.gpus.modal.images]</tspan>
 </tspan>
-    <tspan x="10px" y="784px"><tspan>  repository = "pumpkin/roles"</tspan>
+    <tspan x="10px" y="784px"><tspan>  registry = "aws"</tspan>
 </tspan>
-    <tspan x="10px" y="802px"><tspan>  secret = "pumpkin-registry"</tspan>
+    <tspan x="10px" y="802px"><tspan>  repository = "pumpkin/roles"</tspan>
 </tspan>
-    <tspan x="10px" y="820px">
+    <tspan x="10px" y="820px"><tspan>  secret = "pumpkin-registry"</tspan>
 </tspan>
-    <tspan x="10px" y="838px"><tspan>  [providers.gpus.modal.classes.a100]</tspan>
+    <tspan x="10px" y="838px">
 </tspan>
-    <tspan x="10px" y="856px"><tspan>  gpu = "A100-80GB"</tspan>
+    <tspan x="10px" y="856px"><tspan>  [providers.gpus.modal.classes.a100]</tspan>
 </tspan>
-    <tspan x="10px" y="874px"><tspan>  gpu_model = "NVIDIA A100-SXM4-80GB"</tspan>
+    <tspan x="10px" y="874px"><tspan>  gpu = "A100-80GB"</tspan>
 </tspan>
-    <tspan x="10px" y="892px"><tspan>  cpu_millis = 8000</tspan>
+    <tspan x="10px" y="892px"><tspan>  gpu_model = "NVIDIA A100-SXM4-80GB"</tspan>
 </tspan>
-    <tspan x="10px" y="910px"><tspan>  memory_bytes = 68719476736</tspan>
+    <tspan x="10px" y="910px"><tspan>  cpu_millis = 8000</tspan>
 </tspan>
-    <tspan x="10px" y="928px"><tspan>  startup_seconds = 1800</tspan>
+    <tspan x="10px" y="928px"><tspan>  memory_bytes = 68719476736</tspan>
 </tspan>
-    <tspan x="10px" y="946px">
+    <tspan x="10px" y="946px"><tspan>  startup_seconds = 1800</tspan>
 </tspan>
-    <tspan x="10px" y="964px"><tspan>  [gateway]</tspan>
+    <tspan x="10px" y="964px">
 </tspan>
-    <tspan x="10px" y="982px"><tspan>  private = "172.31.0.10:7433"</tspan>
+    <tspan x="10px" y="982px"><tspan>  [gateway]</tspan>
 </tspan>
-    <tspan x="10px" y="1000px">
+    <tspan x="10px" y="1000px"><tspan>  private = "172.31.0.10:7433"</tspan>
 </tspan>
-    <tspan x="10px" y="1018px"><tspan>  [upstreams.gateway]</tspan>
+    <tspan x="10px" y="1018px">
 </tspan>
-    <tspan x="10px" y="1036px"><tspan>  url = "https://gateway.example/v1"</tspan>
+    <tspan x="10px" y="1036px"><tspan>  [upstreams.gateway]</tspan>
 </tspan>
-    <tspan x="10px" y="1054px"><tspan>  key_file = "gateway-key"</tspan>
+    <tspan x="10px" y="1054px"><tspan>  url = "https://gateway.example/v1"</tspan>
 </tspan>
-    <tspan x="10px" y="1072px">
+    <tspan x="10px" y="1072px"><tspan>  key_file = "gateway-key"</tspan>
 </tspan>
-    <tspan x="10px" y="1090px"><tspan>  [[upstreams.gateway.models]]</tspan>
+    <tspan x="10px" y="1090px">
 </tspan>
-    <tspan x="10px" y="1108px"><tspan>  name = "model-a"</tspan>
+    <tspan x="10px" y="1108px"><tspan>  [[upstreams.gateway.models]]</tspan>
 </tspan>
-    <tspan x="10px" y="1126px"><tspan>  upstream_name = "provider/model-a"</tspan>
+    <tspan x="10px" y="1126px"><tspan>  name = "model-a"</tspan>
 </tspan>
-    <tspan x="10px" y="1144px"><tspan>  usd_per_mtok = { input = 1.25, cached = 0.125, output = 10 }</tspan>
+    <tspan x="10px" y="1144px"><tspan>  upstream_name = "provider/model-a"</tspan>
 </tspan>
-    <tspan x="10px" y="1162px">
+    <tspan x="10px" y="1162px"><tspan>  usd_per_mtok = { input = 1.25, cached = 0.125, output = 10 }</tspan>
 </tspan>
-    <tspan x="10px" y="1180px"><tspan>Example, of a machine whose runs go to the person's controllers, one with Modal:</tspan>
+    <tspan x="10px" y="1180px">
 </tspan>
-    <tspan x="10px" y="1198px">
+    <tspan x="10px" y="1198px"><tspan>Example, of a machine whose runs use its own containerd and two of its GPUs:</tspan>
 </tspan>
-    <tspan x="10px" y="1216px"><tspan>  [controllers.alice]</tspan>
+    <tspan x="10px" y="1216px">
 </tspan>
-    <tspan x="10px" y="1234px"><tspan>  region = "us-west-1"</tspan>
+    <tspan x="10px" y="1234px"><tspan>  [buildkit]</tspan>
 </tspan>
-    <tspan x="10px" y="1252px">
+    <tspan x="10px" y="1252px"><tspan>  host = "unix:///run/buildkit/buildkitd.sock"</tspan>
 </tspan>
-    <tspan x="10px" y="1270px"><tspan>  [controllers.alice.modal]</tspan>
+    <tspan x="10px" y="1270px">
 </tspan>
-    <tspan x="10px" y="1288px"><tspan>  profile = "pumpkin"</tspan>
+    <tspan x="10px" y="1288px"><tspan>  [containerd]</tspan>
 </tspan>
     <tspan x="10px" y="1306px">
 </tspan>
-    <tspan x="10px" y="1324px"><tspan>  [controllers.alice.modal.classes.a100]</tspan>
+    <tspan x="10px" y="1324px"><tspan>  [providers.local.containerd.gpus]</tspan>
 </tspan>
-    <tspan x="10px" y="1342px"><tspan>  gpu = "A100-80GB"</tspan>
+    <tspan x="10px" y="1342px"><tspan>  model = "NVIDIA H200 NVL"</tspan>
 </tspan>
-    <tspan x="10px" y="1360px"><tspan>  gpu_model = "NVIDIA A100-SXM4-80GB"</tspan>
+    <tspan x="10px" y="1360px"><tspan>  devices = ["0", "1"]</tspan>
 </tspan>
-    <tspan x="10px" y="1378px"><tspan>  cpu_millis = 8000</tspan>
+    <tspan x="10px" y="1378px">
 </tspan>
-    <tspan x="10px" y="1396px"><tspan>  memory_bytes = 68719476736</tspan>
+    <tspan x="10px" y="1396px"><tspan>  [providers.local.containerd.roles.trainer]</tspan>
 </tspan>
-    <tspan x="10px" y="1414px"><tspan>  startup_seconds = 1800</tspan>
+    <tspan x="10px" y="1414px"><tspan>  network = "/run/netns/trainer"</tspan>
 </tspan>
-    <tspan x="10px" y="1432px">
+    <tspan x="10px" y="1432px"><tspan>  shm_bytes = 17179869184</tspan>
 </tspan>
-    <tspan x="10px" y="1450px"><tspan>  [controllers.lab]</tspan>
+    <tspan x="10px" y="1450px">
 </tspan>
-    <tspan x="10px" y="1468px"><tspan>  address = "lab.example.org:2222"</tspan>
+    <tspan x="10px" y="1468px"><tspan>  [[providers.local.containerd.roles.trainer.mounts]]</tspan>
 </tspan>
-    <tspan x="10px" y="1486px">
+    <tspan x="10px" y="1486px"><tspan>  source = "/srv/checkpoints"</tspan>
 </tspan>
-    <tspan x="10px" y="1504px"><tspan>[buildkit] is a standalone BuildKit daemon reached through `buildctl`, required</tspan>
+    <tspan x="10px" y="1504px"><tspan>  destination = "/checkpoints"</tspan>
 </tspan>
-    <tspan x="10px" y="1522px"><tspan>for both local containerd and remote (`ec2`, `modal`) providers:</tspan>
+    <tspan x="10px" y="1522px">
 </tspan>
-    <tspan x="10px" y="1540px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">host</tspan><tspan>                       Daemon address: `unix://&lt;absolute-path&gt;` such as</tspan>
+    <tspan x="10px" y="1540px"><tspan>  [upstreams.claude]</tspan>
 </tspan>
-    <tspan x="10px" y="1558px"><tspan>                             `unix:///run/buildkit/buildkitd.sock`, or</tspan>
+    <tspan x="10px" y="1558px"><tspan>  url = "https://api.anthropic.com/v1"</tspan>
 </tspan>
-    <tspan x="10px" y="1576px"><tspan>                             `tcp://&lt;host&gt;:&lt;port&gt;`.</tspan>
+    <tspan x="10px" y="1576px"><tspan>  key_file = "claude-token"</tspan>
 </tspan>
-    <tspan x="10px" y="1594px">
+    <tspan x="10px" y="1594px"><tspan>  auth = "oauth"</tspan>
 </tspan>
-    <tspan x="10px" y="1612px"><tspan>[containerd] is the machine's containerd daemon, used for local `containerd`</tspan>
+    <tspan x="10px" y="1612px">
 </tspan>
-    <tspan x="10px" y="1630px"><tspan>sandboxes alone:</tspan>
+    <tspan x="10px" y="1630px"><tspan>  [[upstreams.claude.models]]</tspan>
 </tspan>
-    <tspan x="10px" y="1648px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">socket</tspan><tspan>                     Optional absolute path to the containerd Unix</tspan>
+    <tspan x="10px" y="1648px"><tspan>  name = "claude-opus-5-5"</tspan>
 </tspan>
-    <tspan x="10px" y="1666px"><tspan>                             socket. Defaults to</tspan>
+    <tspan x="10px" y="1666px"><tspan>  upstream_name = "claude-opus-5-5"</tspan>
 </tspan>
-    <tspan x="10px" y="1684px"><tspan>                             `/run/containerd/containerd.sock`.</tspan>
+    <tspan x="10px" y="1684px">
 </tspan>
-    <tspan x="10px" y="1702px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">namespace</tspan><tspan>                  Optional containerd namespace shared with</tspan>
+    <tspan x="10px" y="1702px"><tspan>Example, of a machine whose runs use its own Docker daemon and one of its GPUs:</tspan>
 </tspan>
-    <tspan x="10px" y="1720px"><tspan>                             BuildKit's containerd worker. Defaults to</tspan>
+    <tspan x="10px" y="1720px">
 </tspan>
-    <tspan x="10px" y="1738px"><tspan>                             `pumpkin`.</tspan>
+    <tspan x="10px" y="1738px"><tspan>  [providers.local.docker]</tspan>
 </tspan>
-    <tspan x="10px" y="1756px">
+    <tspan x="10px" y="1756px"><tspan>  prefix = "cq-pk-"</tspan>
 </tspan>
-    <tspan x="10px" y="1774px"><tspan>[registries.&lt;name&gt;] is an OCI registry used with [buildkit] for remote</tspan>
+    <tspan x="10px" y="1774px">
 </tspan>
-    <tspan x="10px" y="1792px"><tspan>providers:</tspan>
+    <tspan x="10px" y="1792px"><tspan>  [providers.local.docker.gpus]</tspan>
 </tspan>
-    <tspan x="10px" y="1810px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">address</tspan><tspan>                    Registry host or host:port without a scheme, such</tspan>
+    <tspan x="10px" y="1810px"><tspan>  model = "NVIDIA H200 NVL"</tspan>
 </tspan>
-    <tspan x="10px" y="1828px"><tspan>                             as `ghcr.io` or an ECR endpoint.</tspan>
+    <tspan x="10px" y="1828px"><tspan>  devices = ["7"]</tspan>
 </tspan>
-    <tspan x="10px" y="1846px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">credential_helper</tspan><tspan>          Optional suffix of `docker-credential-&lt;name&gt;` on</tspan>
+    <tspan x="10px" y="1846px">
 </tspan>
-    <tspan x="10px" y="1864px"><tspan>                             PATH, such as `ecr-login`.</tspan>
+    <tspan x="10px" y="1864px"><tspan>  [providers.local.docker.roles.trainer]</tspan>
 </tspan>
-    <tspan x="10px" y="1882px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">cache</tspan><tspan>                      Optional repository for shared build-context</tspan>
+    <tspan x="10px" y="1882px"><tspan>  network = "bridge"</tspan>
 </tspan>
-    <tspan x="10px" y="1900px"><tspan>                             images.</tspan>
+    <tspan x="10px" y="1900px"><tspan>  shm_bytes = 17179869184</tspan>
 </tspan>
     <tspan x="10px" y="1918px">
 </tspan>
-    <tspan x="10px" y="1936px"><tspan>[providers.&lt;name&gt;.&lt;kind&gt;] is a provider that the machine's runs may place roles</tspan>
+    <tspan x="10px" y="1936px"><tspan>  [[providers.local.docker.roles.trainer.mounts]]</tspan>
 </tspan>
-    <tspan x="10px" y="1954px"><tspan>on. &lt;name&gt; names it, and &lt;kind&gt; is its kind. A leased runner has its class's</tspan>
+    <tspan x="10px" y="1954px"><tspan>  source = "/srv/checkpoints"</tspan>
 </tspan>
-    <tspan x="10px" y="1972px"><tspan>startup to be frozen and collected once its lease ends. The provider's table</tspan>
+    <tspan x="10px" y="1972px"><tspan>  destination = "/checkpoints"</tspan>
 </tspan>
-    <tspan x="10px" y="1990px"><tspan>holds the kind's settings:</tspan>
+    <tspan x="10px" y="1990px"><tspan>  read_only = false</tspan>
 </tspan>
-    <tspan x="10px" y="2008px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">containerd</tspan><tspan>                 Sandboxes on the daemon of [containerd]. This kind</tspan>
+    <tspan x="10px" y="2008px">
 </tspan>
-    <tspan x="10px" y="2026px"><tspan>                             takes no settings, requires [buildkit] and</tspan>
+    <tspan x="10px" y="2026px"><tspan>Example, of a machine whose runs go to the person's controllers, one with Modal:</tspan>
 </tspan>
-    <tspan x="10px" y="2044px"><tspan>                             [containerd] (refuses [registries]), and must be</tspan>
+    <tspan x="10px" y="2044px">
 </tspan>
-    <tspan x="10px" y="2062px"><tspan>                             the only provider. Its one class, `container`,</tspan>
+    <tspan x="10px" y="2062px"><tspan>  [controllers.alice]</tspan>
 </tspan>
-    <tspan x="10px" y="2080px"><tspan>                             offers the machine's online CPUs and its memory,</tspan>
+    <tspan x="10px" y="2080px"><tspan>  region = "us-west-1"</tspan>
 </tspan>
-    <tspan x="10px" y="2098px"><tspan>                             the CPU flags that /proc/cpuinfo lists for every</tspan>
+    <tspan x="10px" y="2098px">
 </tspan>
-    <tspan x="10px" y="2116px"><tspan>                             CPU, no CPU model, and no GPU.</tspan>
+    <tspan x="10px" y="2116px"><tspan>  [controllers.alice.modal]</tspan>
 </tspan>
-    <tspan x="10px" y="2134px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">ec2</tspan><tspan>                        Sandboxes on EC2 instances of their own, in the</tspan>
+    <tspan x="10px" y="2134px"><tspan>  profile = "pumpkin"</tspan>
 </tspan>
-    <tspan x="10px" y="2152px"><tspan>                             envelope that its settings name. Requires</tspan>
+    <tspan x="10px" y="2152px">
 </tspan>
-    <tspan x="10px" y="2170px"><tspan>                             [buildkit], which exports images to the configured</tspan>
+    <tspan x="10px" y="2170px"><tspan>  [controllers.alice.modal.classes.a100]</tspan>
 </tspan>
-    <tspan x="10px" y="2188px"><tspan>                             registry for instances to pull. Instances dial the</tspan>
+    <tspan x="10px" y="2188px"><tspan>  gpu = "A100-80GB"</tspan>
 </tspan>
-    <tspan x="10px" y="2206px"><tspan>                             private address of [gateway]. The provider runs AWS</tspan>
+    <tspan x="10px" y="2206px"><tspan>  gpu_model = "NVIDIA A100-SXM4-80GB"</tspan>
 </tspan>
-    <tspan x="10px" y="2224px"><tspan>                             CLI v2 as `aws` from PATH with the credentials</tspan>
+    <tspan x="10px" y="2224px"><tspan>  cpu_millis = 8000</tspan>
 </tspan>
-    <tspan x="10px" y="2242px"><tspan>                             `aws` finds, such as the instance's role. Its</tspan>
+    <tspan x="10px" y="2242px"><tspan>  memory_bytes = 68719476736</tspan>
 </tspan>
-    <tspan x="10px" y="2260px"><tspan>                             settings:</tspan>
+    <tspan x="10px" y="2260px"><tspan>  startup_seconds = 1800</tspan>
 </tspan>
-    <tspan x="10px" y="2278px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">region</tspan><tspan>                     The envelope's AWS region, which every call</tspan>
+    <tspan x="10px" y="2278px">
 </tspan>
-    <tspan x="10px" y="2296px"><tspan>                               names.</tspan>
+    <tspan x="10px" y="2296px"><tspan>  [controllers.lab]</tspan>
 </tspan>
-    <tspan x="10px" y="2314px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">classes</tspan><tspan>                    Sandbox classes, by name. `template` and</tspan>
+    <tspan x="10px" y="2314px"><tspan>  address = "lab.example.org:2222"</tspan>
 </tspan>
-    <tspan x="10px" y="2332px"><tspan>                               `version` select the launch template and version</tspan>
+    <tspan x="10px" y="2332px">
 </tspan>
-    <tspan x="10px" y="2350px"><tspan>                               used by the class's instances. `vcpus` and</tspan>
+    <tspan x="10px" y="2350px"><tspan>[buildkit] is a standalone BuildKit daemon reached through `buildctl`, required</tspan>
 </tspan>
-    <tspan x="10px" y="2368px"><tspan>                               `memory_mib` give the instance's CPU count and</tspan>
+    <tspan x="10px" y="2368px"><tspan>for both local containerd and remote (`ec2`, `modal`) providers:</tspan>
 </tspan>
-    <tspan x="10px" y="2386px"><tspan>                               memory in MiB. The class offers all its CPUs and</tspan>
+    <tspan x="10px" y="2386px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">host</tspan><tspan>                       Daemon address: `unix://&lt;absolute-path&gt;` such as</tspan>
 </tspan>
-    <tspan x="10px" y="2404px"><tspan>                               reserves some memory for the instance.</tspan>
+    <tspan x="10px" y="2404px"><tspan>                             `unix:///run/buildkit/buildkitd.sock`, or</tspan>
 </tspan>
-    <tspan x="10px" y="2422px"><tspan>                               `cpu_features` are its CPU's flags, and</tspan>
+    <tspan x="10px" y="2422px"><tspan>                             `tcp://&lt;host&gt;:&lt;port&gt;`.</tspan>
 </tspan>
-    <tspan x="10px" y="2440px"><tspan>                               `cpu_model` is its CPU's model, as /proc/cpuinfo</tspan>
+    <tspan x="10px" y="2440px">
 </tspan>
-    <tspan x="10px" y="2458px"><tspan>                               names them. Without `cpu_features`, the class</tspan>
+    <tspan x="10px" y="2458px"><tspan>[containerd] is the machine's containerd daemon, used for local `containerd`</tspan>
 </tspan>
-    <tspan x="10px" y="2476px"><tspan>                               states no flag. Without `cpu_model`, it states no</tspan>
+    <tspan x="10px" y="2476px"><tspan>sandboxes alone:</tspan>
 </tspan>
-    <tspan x="10px" y="2494px"><tspan>                               model. A class that states a model is offered</tspan>
+    <tspan x="10px" y="2494px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">socket</tspan><tspan>                     Optional absolute path to the containerd Unix</tspan>
 </tspan>
-    <tspan x="10px" y="2512px"><tspan>                               only to roles that need it. `usd_per_hour` is</tspan>
+    <tspan x="10px" y="2512px"><tspan>                             socket. Defaults to</tspan>
 </tspan>
-    <tspan x="10px" y="2530px"><tspan>                               what an instance costs an hour. With it, `ls` and</tspan>
+    <tspan x="10px" y="2530px"><tspan>                             `/run/containerd/containerd.sock`.</tspan>
 </tspan>
-    <tspan x="10px" y="2548px"><tspan>                               a run's summary price the class's sandboxes.</tspan>
+    <tspan x="10px" y="2548px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">namespace</tspan><tspan>                  Optional containerd namespace shared with</tspan>
 </tspan>
-    <tspan x="10px" y="2566px"><tspan>                               `startup_seconds` is the most seconds that an</tspan>
+    <tspan x="10px" y="2566px"><tspan>                             BuildKit's containerd worker. Defaults to</tspan>
 </tspan>
-    <tspan x="10px" y="2584px"><tspan>                               instance's start may take, its images' pulls</tspan>
+    <tspan x="10px" y="2584px"><tspan>                             `pumpkin`.</tspan>
 </tspan>
-    <tspan x="10px" y="2602px"><tspan>                               included. Without it, the start may take 1740</tspan>
+    <tspan x="10px" y="2602px">
 </tspan>
-    <tspan x="10px" y="2620px"><tspan>                               seconds.</tspan>
+    <tspan x="10px" y="2620px"><tspan>[registries.&lt;name&gt;] is an OCI registry used with [buildkit] for remote</tspan>
 </tspan>
-    <tspan x="10px" y="2638px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">images</tspan><tspan>                     Where the envelope's images live: `registry`</tspan>
+    <tspan x="10px" y="2638px"><tspan>providers:</tspan>
 </tspan>
-    <tspan x="10px" y="2656px"><tspan>                               names `[registries.&lt;name&gt;]`, `roles` holds role</tspan>
+    <tspan x="10px" y="2656px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">address</tspan><tspan>                    Registry host or host:port without a scheme, such</tspan>
 </tspan>
-    <tspan x="10px" y="2674px"><tspan>                               images, and `sandboxd` holds sandboxd images.</tspan>
+    <tspan x="10px" y="2674px"><tspan>                             as `ghcr.io` or an ECR endpoint.</tspan>
 </tspan>
-    <tspan x="10px" y="2692px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">timer</tspan><tspan>                      The sandboxes' timer, which terminates each</tspan>
+    <tspan x="10px" y="2692px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">credential_helper</tspan><tspan>          Optional suffix of `docker-credential-&lt;name&gt;` on</tspan>
 </tspan>
-    <tspan x="10px" y="2710px"><tspan>                               instance at its run's hard end. `group` is its</tspan>
+    <tspan x="10px" y="2710px"><tspan>                             PATH, such as `ecr-login`.</tspan>
 </tspan>
-    <tspan x="10px" y="2728px"><tspan>                               EventBridge Scheduler schedule group. `role_arn`</tspan>
+    <tspan x="10px" y="2728px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">cache</tspan><tspan>                      Optional repository for shared build-context</tspan>
 </tspan>
-    <tspan x="10px" y="2746px"><tspan>                               is the ARN of the role that its schedules</tspan>
+    <tspan x="10px" y="2746px"><tspan>                             images.</tspan>
 </tspan>
-    <tspan x="10px" y="2764px"><tspan>                               terminate instances with.</tspan>
+    <tspan x="10px" y="2764px">
 </tspan>
-    <tspan x="10px" y="2782px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">modal</tspan><tspan>                      Sandboxes in a Modal workspace. Requires</tspan>
+    <tspan x="10px" y="2782px"><tspan>[providers.&lt;name&gt;.&lt;kind&gt;] is a provider that the machine's runs may place roles</tspan>
 </tspan>
-    <tspan x="10px" y="2800px"><tspan>                             [buildkit], which exports images to the configured</tspan>
+    <tspan x="10px" y="2800px"><tspan>on. &lt;name&gt; names it, and &lt;kind&gt; is its kind. A leased runner has its class's</tspan>
 </tspan>
-    <tspan x="10px" y="2818px"><tspan>                             OCI registry for Modal to import. Each sandbox</tspan>
+    <tspan x="10px" y="2818px"><tspan>startup to be frozen and collected once its lease ends. The provider's table</tspan>
 </tspan>
-    <tspan x="10px" y="2836px"><tspan>                             listens behind Modal's TLS tunnel. The provider</tspan>
+    <tspan x="10px" y="2836px"><tspan>holds the kind's settings:</tspan>
 </tspan>
-    <tspan x="10px" y="2854px"><tspan>                             runs pumpkin-modal.py with `uv` from PATH:</tspan>
+    <tspan x="10px" y="2854px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">containerd</tspan><tspan>                 Sandboxes on the daemon of [containerd]. Requires</tspan>
 </tspan>
-    <tspan x="10px" y="2872px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">profile</tspan><tspan>                    The profile of Modal's configuration whose token</tspan>
+    <tspan x="10px" y="2872px"><tspan>                             [buildkit] and [containerd] (refuses [registries]),</tspan>
 </tspan>
-    <tspan x="10px" y="2890px"><tspan>                               reaches the workspace.</tspan>
+    <tspan x="10px" y="2890px"><tspan>                             and must be the only provider. Its class</tspan>
 </tspan>
-    <tspan x="10px" y="2908px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">config</tspan><tspan>                     The absolute path of Modal's configuration file</tspan>
+    <tspan x="10px" y="2908px"><tspan>                             `container` offers the machine's online CPUs and</tspan>
 </tspan>
-    <tspan x="10px" y="2926px"><tspan>                               that holds the profile. Without it, the file is</tspan>
+    <tspan x="10px" y="2926px"><tspan>                             its memory, the CPU flags that /proc/cpuinfo lists</tspan>
 </tspan>
-    <tspan x="10px" y="2944px"><tspan>                               ~/.modal.toml.</tspan>
+    <tspan x="10px" y="2944px"><tspan>                             for every CPU, no CPU model, and no GPU. A sandbox</tspan>
 </tspan>
-    <tspan x="10px" y="2962px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">dials_from</tspan><tspan>                 This machine's public IPv4 address. The</tspan>
+    <tspan x="10px" y="2962px"><tspan>                             reaches only its loopback and holds no host</tspan>
 </tspan>
-    <tspan x="10px" y="2980px"><tspan>                               sandboxes' tunnels take connections from it</tspan>
+    <tspan x="10px" y="2980px"><tspan>                             directory. Its settings are optional:</tspan>
 </tspan>
-    <tspan x="10px" y="2998px"><tspan>                               alone.</tspan>
+    <tspan x="10px" y="2998px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">gpus</tspan><tspan>                       The machine's NVIDIA GPUs that the provider may</tspan>
 </tspan>
-    <tspan x="10px" y="3016px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">images</tspan><tspan>                     Where Modal imports images from: `registry` names</tspan>
+    <tspan x="10px" y="3016px"><tspan>                               hand out. `model` is their model, as nvidia-smi</tspan>
 </tspan>
-    <tspan x="10px" y="3034px"><tspan>                               `[registries.&lt;name&gt;]`, `repository` is the</tspan>
+    <tspan x="10px" y="3034px"><tspan>                               names it, such as "NVIDIA H200 NVL". `devices`</tspan>
 </tspan>
-    <tspan x="10px" y="3052px"><tspan>                               repository there, and optional `secret` names a</tspan>
+    <tspan x="10px" y="3052px"><tspan>                               lists them by index or UUID, as `nvidia-smi</tspan>
 </tspan>
-    <tspan x="10px" y="3070px"><tspan>                               Modal secret for private registries.</tspan>
+    <tspan x="10px" y="3070px"><tspan>                               --list-gpus` does, such as ["0", "1"]. `hook` is</tspan>
 </tspan>
-    <tspan x="10px" y="3088px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">classes</tspan><tspan>                    Sandbox classes, by name. `cpu_millis` and</tspan>
+    <tspan x="10px" y="3088px"><tspan>                               the absolute path of the NVIDIA Container</tspan>
 </tspan>
-    <tspan x="10px" y="3106px"><tspan>                               `memory_bytes` are upper limits for each role.</tspan>
+    <tspan x="10px" y="3106px"><tspan>                               Toolkit's nvidia-container-runtime-hook,</tspan>
 </tspan>
-    <tspan x="10px" y="3124px"><tspan>                               `startup_seconds` bounds sandbox startup time. A</tspan>
+    <tspan x="10px" y="3124px"><tspan>                               /usr/bin/nvidia-container-runtime-hook by</tspan>
 </tspan>
-    <tspan x="10px" y="3142px"><tspan>                               class with a GPU has `gpu`, as Modal names one,</tspan>
+    <tspan x="10px" y="3142px"><tspan>                               default. With `gpus`, the provider also offers</tspan>
 </tspan>
-    <tspan x="10px" y="3160px"><tspan>                               such as "H100!", or "A100-80GB:2" for two. It</tspan>
+    <tspan x="10px" y="3160px"><tspan>                               `container-gpu-&lt;n&gt;`, with n of the GPUs, for each</tspan>
 </tspan>
-    <tspan x="10px" y="3178px"><tspan>                               then has `gpu_model`, the model as nvidia-smi</tspan>
+    <tspan x="10px" y="3178px"><tspan>                               n up to the number of devices. Each sandbox of a</tspan>
 </tspan>
-    <tspan x="10px" y="3196px"><tspan>                               names it, such as "NVIDIA H100 80GB HBM3". A</tspan>
+    <tspan x="10px" y="3196px"><tspan>                               role that needs GPUs gets as many devices as it</tspan>
 </tspan>
-    <tspan x="10px" y="3214px"><tspan>                               class with a GPU is offered only to roles that</tspan>
+    <tspan x="10px" y="3214px"><tspan>                               needs, which no other sandbox of this machine's</tspan>
 </tspan>
-    <tspan x="10px" y="3232px"><tspan>                               need its GPUs. A runner's CPU and memory limits</tspan>
+    <tspan x="10px" y="3232px"><tspan>                               runs holds until it is deleted. The hook gives</tspan>
 </tspan>
-    <tspan x="10px" y="3250px"><tspan>                               determine how many companions it can have. With</tspan>
+    <tspan x="10px" y="3250px"><tspan>                               the sandbox the devices and the driver's CUDA</tspan>
 </tspan>
-    <tspan x="10px" y="3268px"><tspan>                               `usd_per_hour`, `ls` and the run summary show the</tspan>
+    <tspan x="10px" y="3268px"><tspan>                               libraries and nvidia-smi.</tspan>
 </tspan>
-    <tspan x="10px" y="3286px"><tspan>                               cost of the class's sandboxes.</tspan>
+    <tspan x="10px" y="3286px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">roles</tspan><tspan>                      What each role's sandboxes get of the host, by</tspan>
 </tspan>
-    <tspan x="10px" y="3304px">
+    <tspan x="10px" y="3304px"><tspan>                               the role's name, which the workflow must have.</tspan>
 </tspan>
-    <tspan x="10px" y="3322px"><tspan>[gateway] is where the gateway meets the sandboxes that dial it over a network:</tspan>
+    <tspan x="10px" y="3322px"><tspan>                               `mounts` lists host paths that they hold, each a</tspan>
 </tspan>
-    <tspan x="10px" y="3340px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">private</tspan><tspan>                    Required when a role is placed on EC2. Give ip:port</tspan>
+    <tspan x="10px" y="3340px"><tspan>                               table of absolute paths `source` and</tspan>
 </tspan>
-    <tspan x="10px" y="3358px"><tspan>                             using this machine's address on the envelope's</tspan>
+    <tspan x="10px" y="3358px"><tspan>                               `destination`, read-only unless `read_only =</tspan>
 </tspan>
-    <tspan x="10px" y="3376px"><tspan>                             network and a port its security group allows. If</tspan>
+    <tspan x="10px" y="3376px"><tspan>                               false`. A destination is outside /pumpkin,</tspan>
 </tspan>
-    <tspan x="10px" y="3394px"><tspan>                             the group allows ephemeral ports, port 0 lets the</tspan>
+    <tspan x="10px" y="3394px"><tspan>                               /.pumpkin, /proc, /sys and /dev, and apart from</tspan>
 </tspan>
-    <tspan x="10px" y="3412px"><tspan>                             kernel choose a free one.</tspan>
+    <tspan x="10px" y="3412px"><tspan>                               the role's assets. `network` is the absolute path</tspan>
 </tspan>
-    <tspan x="10px" y="3430px">
+    <tspan x="10px" y="3430px"><tspan>                               of a network namespace that the operator made,</tspan>
 </tspan>
-    <tspan x="10px" y="3448px"><tspan>[upstreams.&lt;name&gt;] is an upstream that a workflow's model route may reach:</tspan>
+    <tspan x="10px" y="3448px"><tspan>                               such as /run/netns/agent, which the sandboxes</tspan>
 </tspan>
-    <tspan x="10px" y="3466px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">url</tspan><tspan>                        The base URL of its API: the URL of the API's</tspan>
+    <tspan x="10px" y="3466px"><tspan>                               join in place of one with only a loopback. They</tspan>
 </tspan>
-    <tspan x="10px" y="3484px"><tspan>                             endpoint without the endpoint's own path, such as</tspan>
+    <tspan x="10px" y="3484px"><tspan>                               then reach what it reaches, and share its</tspan>
 </tspan>
-    <tspan x="10px" y="3502px"><tspan>                             https://api.anthropic.com/v1 for Anthropic's</tspan>
+    <tspan x="10px" y="3502px"><tspan>                               loopback, so give each role a namespace of its</tspan>
 </tspan>
-    <tspan x="10px" y="3520px"><tspan>                             Messages API. It is https, or http to a loopback IP</tspan>
+    <tspan x="10px" y="3520px"><tspan>                               own, and one only a single sandbox uses at once.</tspan>
 </tspan>
-    <tspan x="10px" y="3538px"><tspan>                             address, such as 127.0.0.1 but not localhost.</tspan>
+    <tspan x="10px" y="3538px"><tspan>                               `shm_bytes` sizes /dev/shm, 67108864 (64 MiB) by</tspan>
 </tspan>
-    <tspan x="10px" y="3556px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">key_file</tspan><tspan>                   The file that holds its key, below this file's</tspan>
+    <tspan x="10px" y="3556px"><tspan>                               default; its pages count against the sandbox's</tspan>
 </tspan>
-    <tspan x="10px" y="3574px"><tspan>                             directory unless the path is absolute. The route</tspan>
+    <tspan x="10px" y="3574px"><tspan>                               memory.</tspan>
 </tspan>
-    <tspan x="10px" y="3592px"><tspan>                             sends the key in the header that its API takes for</tspan>
+    <tspan x="10px" y="3592px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">docker</tspan><tspan>                     Sandboxes as containers of the local Docker daemon,</tspan>
 </tspan>
-    <tspan x="10px" y="3610px"><tspan>                             it.</tspan>
+    <tspan x="10px" y="3610px"><tspan>                             which the provider makes, lists and deletes with</tspan>
 </tspan>
-    <tspan x="10px" y="3628px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">idle_read_timeout_seconds</tspan><tspan>  How long a read from the upstream may wait, in</tspan>
+    <tspan x="10px" y="3628px"><tspan>                             `docker` from PATH as this user. Docker's own</tspan>
 </tspan>
-    <tspan x="10px" y="3646px"><tspan>                             seconds. Defaults to 300. The request deadline</tspan>
+    <tspan x="10px" y="3646px"><tspan>                             BuildKit (`docker buildx build`, with the `docker`</tspan>
 </tspan>
-    <tspan x="10px" y="3664px"><tspan>                             still applies.</tspan>
+    <tspan x="10px" y="3664px"><tspan>                             driver) builds the images into Docker's image</tspan>
 </tspan>
-    <tspan x="10px" y="3682px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">models</tspan><tspan>                     The models it serves. Each has the `name` that a</tspan>
+    <tspan x="10px" y="3682px"><tspan>                             store. Refuses [buildkit], [containerd] and</tspan>
 </tspan>
-    <tspan x="10px" y="3700px"><tspan>                             route allows and the `upstream_name` that the</tspan>
+    <tspan x="10px" y="3700px"><tspan>                             [registries], and must be the only provider. Its</tspan>
 </tspan>
-    <tspan x="10px" y="3718px"><tspan>                             upstream takes for it. `usd_per_mtok` is optional.</tspan>
+    <tspan x="10px" y="3718px"><tspan>                             classes are those of containerd, as are the cores</tspan>
 </tspan>
-    <tspan x="10px" y="3736px"><tspan>                             It says what the model's tokens cost in US dollars</tspan>
+    <tspan x="10px" y="3736px"><tspan>                             and GPUs that each run reserves. A sandbox runs as</tspan>
 </tspan>
-    <tspan x="10px" y="3754px"><tspan>                             a million: `input` and `output`, and `cached` and</tspan>
+    <tspan x="10px" y="3754px"><tspan>                             the role's user, without capabilities or new</tspan>
 </tspan>
-    <tspan x="10px" y="3772px"><tspan>                             `cache_write`, the input that the upstream read</tspan>
+    <tspan x="10px" y="3772px"><tspan>                             privileges, under Docker's default seccomp profile,</tspan>
 </tspan>
-    <tspan x="10px" y="3790px"><tspan>                             from its cache and wrote to it. Reasoning counts as</tspan>
+    <tspan x="10px" y="3790px"><tspan>                             with the role's CPU, memory and PID limits, reaches</tspan>
 </tspan>
-    <tspan x="10px" y="3808px"><tspan>                             output. A model without `usd_per_mtok` has no cost.</tspan>
+    <tspan x="10px" y="3808px"><tspan>                             only its loopback (`--network none`), and holds no</tspan>
 </tspan>
-    <tspan x="10px" y="3826px"><tspan>                             Neither has a model whose responses report a kind</tspan>
+    <tspan x="10px" y="3826px"><tspan>                             host directory. Its settings are optional:</tspan>
 </tspan>
-    <tspan x="10px" y="3844px"><tspan>                             of token that its prices lack. No model is listed</tspan>
+    <tspan x="10px" y="3844px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">prefix</tspan><tspan>                     What each container's name starts with, before</tspan>
 </tspan>
-    <tspan x="10px" y="3862px"><tspan>                             twice, under one upstream or two.</tspan>
+    <tspan x="10px" y="3862px"><tspan>                               the run's id and the sandbox's name: `pumpkin-`</tspan>
 </tspan>
-    <tspan x="10px" y="3880px">
+    <tspan x="10px" y="3880px"><tspan>                               by default.</tspan>
 </tspan>
-    <tspan x="10px" y="3898px"><tspan>Each entry of a workflow's model route reaches the one upstream that serves</tspan>
+    <tspan x="10px" y="3898px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">gpus</tspan><tspan>                       As containerd's, without `hook`: Docker's</tspan>
 </tspan>
-    <tspan x="10px" y="3916px"><tspan>every model it allows.</tspan>
+    <tspan x="10px" y="3916px"><tspan>                               `--gpus` gives each sandbox its devices, through</tspan>
 </tspan>
-    <tspan x="10px" y="3934px">
+    <tspan x="10px" y="3934px"><tspan>                               the NVIDIA Container Toolkit.</tspan>
 </tspan>
-    <tspan x="10px" y="3952px"><tspan>On a controller, each job reads its configuration from the controller's</tspan>
+    <tspan x="10px" y="3952px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">roles</tspan><tspan>                      As containerd's, but `network` names a Docker</tspan>
 </tspan>
-    <tspan x="10px" y="3970px"><tspan>settings, which deploy/aws writes, or the admin of a containerd controller. The</tspan>
+    <tspan x="10px" y="3970px"><tspan>                               network, such as `bridge`, which the role's</tspan>
 </tspan>
-    <tspan x="10px" y="3988px"><tspan>job sets [gateway] itself. The client sends [upstreams] and the controller's</tspan>
+    <tspan x="10px" y="3988px"><tspan>                               sandboxes join in place of one with only a</tspan>
 </tspan>
-    <tspan x="10px" y="4006px"><tspan>modal. The settings name `envelope`, the version of the envelope that wrote</tspan>
+    <tspan x="10px" y="4006px"><tspan>                               loopback, each with a loopback of its own. They</tspan>
 </tspan>
-    <tspan x="10px" y="4024px"><tspan>them. deploy/aws's README says which versions a job takes. The admin sets `drain</tspan>
+    <tspan x="10px" y="4024px"><tspan>                               then reach what it reaches, the Internet and the</tspan>
 </tspan>
-    <tspan x="10px" y="4042px"><tspan>= {}` (or `drain = { reason = "..." }`) for a cutover. Each job is then refused</tspan>
+    <tspan x="10px" y="4042px"><tspan>                               DNS that Docker gives for `bridge`.</tspan>
 </tspan>
-    <tspan x="10px" y="4060px"><tspan>as it starts, and the jobs that run go on to their ends.</tspan>
+    <tspan x="10px" y="4060px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">ec2</tspan><tspan>                        Sandboxes on EC2 instances of their own, in the</tspan>
 </tspan>
-    <tspan x="10px" y="4078px">
+    <tspan x="10px" y="4078px"><tspan>                             envelope that its settings name. Requires</tspan>
 </tspan>
-    <tspan x="10px" y="4096px"><tspan>[controllers.&lt;name&gt;] is a controller of the person's, which deploy/aws or</tspan>
+    <tspan x="10px" y="4096px"><tspan>                             [buildkit], which exports images to the configured</tspan>
 </tspan>
-    <tspan x="10px" y="4114px"><tspan>deploy/containerd makes. &lt;name&gt; is its name, as its settings' [deployment] name</tspan>
+    <tspan x="10px" y="4114px"><tspan>                             registry for instances to pull. Instances dial the</tspan>
 </tspan>
-    <tspan x="10px" y="4132px"><tspan>it. `run`, `wait`, `ls`, `cancel`, `view` and `reap` go to the one that</tspan>
+    <tspan x="10px" y="4132px"><tspan>                             private address of [gateway]. The provider runs AWS</tspan>
 </tspan>
-    <tspan x="10px" y="4150px"><tspan>--controller names, as each one's help says. Without --controller, they go to</tspan>
+    <tspan x="10px" y="4150px"><tspan>                             CLI v2 as `aws` from PATH with the credentials</tspan>
 </tspan>
-    <tspan x="10px" y="4168px"><tspan>the configuration's one controller, and refuse if it names several. Copies of a</tspan>
+    <tspan x="10px" y="4168px"><tspan>                             `aws` finds, such as the instance's role. Its</tspan>
 </tspan>
-    <tspan x="10px" y="4186px"><tspan>controller's runs' records are in &lt;name&gt; in the runs directory. Each run is sent</tspan>
+    <tspan x="10px" y="4186px"><tspan>                             settings:</tspan>
 </tspan>
-    <tspan x="10px" y="4204px"><tspan>the [upstreams.&lt;name&gt;] tables, their keys, the controller's modal and Modal's</tspan>
+    <tspan x="10px" y="4204px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">region</tspan><tspan>                     The envelope's AWS region, which every call</tspan>
 </tspan>
-    <tspan x="10px" y="4222px"><tspan>configuration file. They go into a directory of the run's own in the</tspan>
+    <tspan x="10px" y="4222px"><tspan>                               names.</tspan>
 </tspan>
-    <tspan x="10px" y="4240px"><tspan>controller's tmpfs, which the run's end removes. The job runs the client's</tspan>
+    <tspan x="10px" y="4240px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">classes</tspan><tspan>                    Sandbox classes, by name. `template` and</tspan>
 </tspan>
-    <tspan x="10px" y="4258px"><tspan>install with the controller's settings and modal. The client uses ssh,</tspan>
+    <tspan x="10px" y="4258px"><tspan>                               `version` select the launch template and version</tspan>
 </tspan>
-    <tspan x="10px" y="4276px"><tspan>ssh-keygen and git from PATH, and AWS CLI v2 for `region`. It sends the task's</tspan>
+    <tspan x="10px" y="4276px"><tspan>                               used by the class's instances. `vcpus` and</tspan>
 </tspan>
-    <tspan x="10px" y="4294px"><tspan>files and starts its job over SSH. It uses up to four connections for large task</tspan>
+    <tspan x="10px" y="4294px"><tspan>                               `memory_mib` give the instance's CPU count and</tspan>
 </tspan>
-    <tspan x="10px" y="4312px"><tspan>uploads. The first command creates a key. The controller admits the key once its</tspan>
+    <tspan x="10px" y="4312px"><tspan>                               memory in MiB. The class offers all its CPUs and</tspan>
 </tspan>
-    <tspan x="10px" y="4330px"><tspan>admin lists it under the person's name in the controller's members' list. Until</tspan>
+    <tspan x="10px" y="4330px"><tspan>                               reserves some memory for the instance.</tspan>
 </tspan>
-    <tspan x="10px" y="4348px"><tspan>then, each command is refused with the line to send the admin. The client keeps</tspan>
+    <tspan x="10px" y="4348px"><tspan>                               `cpu_features` are its CPU's flags, and</tspan>
 </tspan>
-    <tspan x="10px" y="4366px"><tspan>that key and the pinned host key in $HOME/.config/pumpkin/ssh/.</tspan>
+    <tspan x="10px" y="4366px"><tspan>                               `cpu_model` is its CPU's model, as /proc/cpuinfo</tspan>
 </tspan>
-    <tspan x="10px" y="4384px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">region</tspan><tspan>                     The region that deploy/aws was applied in, for a</tspan>
+    <tspan x="10px" y="4384px"><tspan>                               names them. Without `cpu_features`, the class</tspan>
 </tspan>
-    <tspan x="10px" y="4402px"><tspan>                             controller that deploy/aws made. The client finds</tspan>
+    <tspan x="10px" y="4402px"><tspan>                               states no flag. Without `cpu_model`, it states no</tspan>
 </tspan>
-    <tspan x="10px" y="4420px"><tspan>                             it there by its tag, starts it if it is stopped,</tspan>
+    <tspan x="10px" y="4420px"><tspan>                               model. A class that states a model is offered</tspan>
 </tspan>
-    <tspan x="10px" y="4438px"><tspan>                             and reaches it at the address that `ssh_interface`</tspan>
+    <tspan x="10px" y="4438px"><tspan>                               only to roles that need it. `usd_per_hour` is</tspan>
 </tspan>
-    <tspan x="10px" y="4456px"><tspan>                             names.</tspan>
+    <tspan x="10px" y="4456px"><tspan>                               what an instance costs an hour. With it, `ls` and</tspan>
 </tspan>
-    <tspan x="10px" y="4474px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">ssh_interface</tspan><tspan>              Which address of a controller that deploy/aws made</tspan>
+    <tspan x="10px" y="4474px"><tspan>                               a run's summary price the class's sandboxes.</tspan>
 </tspan>
-    <tspan x="10px" y="4492px"><tspan>                             the client reaches its sshd at, as each command</tspan>
+    <tspan x="10px" y="4492px"><tspan>                               `startup_seconds` is the most seconds that an</tspan>
 </tspan>
-    <tspan x="10px" y="4510px"><tspan>                             reads it from EC2. `private_ip`, the default, is</tspan>
+    <tspan x="10px" y="4510px"><tspan>                               instance's start may take, its images' pulls</tspan>
 </tspan>
-    <tspan x="10px" y="4528px"><tspan>                             its private address, which a machine in the</tspan>
+    <tspan x="10px" y="4528px"><tspan>                               included. Without it, the start may take 1740</tspan>
 </tspan>
-    <tspan x="10px" y="4546px"><tspan>                             controller's VPC reaches, or one behind a VPN that</tspan>
+    <tspan x="10px" y="4546px"><tspan>                               seconds.</tspan>
 </tspan>
-    <tspan x="10px" y="4564px"><tspan>                             translates its addresses into the VPC's.</tspan>
+    <tspan x="10px" y="4564px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">images</tspan><tspan>                     Where the envelope's images live: `registry`</tspan>
 </tspan>
-    <tspan x="10px" y="4582px"><tspan>                             `public_ip` is the public IPv4 address that EC2</tspan>
+    <tspan x="10px" y="4582px"><tspan>                               names `[registries.&lt;name&gt;]`, `roles` holds role</tspan>
 </tspan>
-    <tspan x="10px" y="4600px"><tspan>                             gives it at each start, which a machine reaches</tspan>
+    <tspan x="10px" y="4600px"><tspan>                               images, and `sandboxd` holds sandboxd images.</tspan>
 </tspan>
-    <tspan x="10px" y="4618px"><tspan>                             from an address that deploy/aws's `ssh_from` lists.</tspan>
+    <tspan x="10px" y="4618px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">timer</tspan><tspan>                      The sandboxes' timer, which terminates each</tspan>
 </tspan>
-    <tspan x="10px" y="4636px"><tspan>                             A configuration that names `address` names no</tspan>
+    <tspan x="10px" y="4636px"><tspan>                               instance at its run's hard end. `group` is its</tspan>
 </tspan>
-    <tspan x="10px" y="4654px"><tspan>                             `ssh_interface`.</tspan>
+    <tspan x="10px" y="4654px"><tspan>                               EventBridge Scheduler schedule group. `role_arn`</tspan>
 </tspan>
-    <tspan x="10px" y="4672px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">address</tspan><tspan>                    The host and port, host:port, of a controller's</tspan>
+    <tspan x="10px" y="4672px"><tspan>                               is the ARN of the role that its schedules</tspan>
 </tspan>
-    <tspan x="10px" y="4690px"><tspan>                             sshd at a fixed address, such as the port that</tspan>
+    <tspan x="10px" y="4690px"><tspan>                               terminate instances with.</tspan>
 </tspan>
-    <tspan x="10px" y="4708px"><tspan>                             deploy/containerd publishes. The client never</tspan>
+    <tspan x="10px" y="4708px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">modal</tspan><tspan>                      Sandboxes in a Modal workspace. Requires</tspan>
 </tspan>
-    <tspan x="10px" y="4726px"><tspan>                             starts it. A configuration names `region` or</tspan>
+    <tspan x="10px" y="4726px"><tspan>                             [buildkit], which exports images to the configured</tspan>
 </tspan>
-    <tspan x="10px" y="4744px"><tspan>                             `address`, not both.</tspan>
+    <tspan x="10px" y="4744px"><tspan>                             OCI registry for Modal to import. Each sandbox</tspan>
 </tspan>
-    <tspan x="10px" y="4762px">
+    <tspan x="10px" y="4762px"><tspan>                             listens behind Modal's TLS tunnel. The provider</tspan>
 </tspan>
-    <tspan x="10px" y="4780px"><tspan>[controllers.&lt;name&gt;.modal] is the Modal provider that the controller's runs may</tspan>
+    <tspan x="10px" y="4780px"><tspan>                             runs pumpkin-modal.py with `uv` from PATH:</tspan>
 </tspan>
-    <tspan x="10px" y="4798px"><tspan>place roles on, if any, on a controller that deploy/aws made. It takes the</tspan>
+    <tspan x="10px" y="4798px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">profile</tspan><tspan>                    The profile of Modal's configuration whose token</tspan>
 </tspan>
-    <tspan x="10px" y="4816px"><tspan>settings of a provider of kind modal, but `images`, which the module's settings</tspan>
+    <tspan x="10px" y="4816px"><tspan>                               reaches the workspace.</tspan>
 </tspan>
-    <tspan x="10px" y="4834px"><tspan>give, and `dials_from`, which each run sets:</tspan>
+    <tspan x="10px" y="4834px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">config</tspan><tspan>                     The absolute path of Modal's configuration file</tspan>
 </tspan>
-    <tspan x="10px" y="4852px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">profile</tspan><tspan>                    As modal's. The profile is in Modal's configuration</tspan>
+    <tspan x="10px" y="4852px"><tspan>                               that holds the profile. Without it, the file is</tspan>
 </tspan>
-    <tspan x="10px" y="4870px"><tspan>                             file, ~/.modal.toml. Each run is sent that file if</tspan>
+    <tspan x="10px" y="4870px"><tspan>                               ~/.modal.toml.</tspan>
 </tspan>
-    <tspan x="10px" y="4888px"><tspan>                             it is there. Its workspace is one that deploy/aws's</tspan>
+    <tspan x="10px" y="4888px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">dials_from</tspan><tspan>                 This machine's public IPv4 address. The</tspan>
 </tspan>
-    <tspan x="10px" y="4906px"><tspan>                             `modal_workspaces` lists.</tspan>
+    <tspan x="10px" y="4906px"><tspan>                               sandboxes' tunnels take connections from it</tspan>
 </tspan>
-    <tspan x="10px" y="4924px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">classes</tspan><tspan>                    As modal's.</tspan>
+    <tspan x="10px" y="4924px"><tspan>                               alone.</tspan>
 </tspan>
-    <tspan x="10px" y="4942px">
+    <tspan x="10px" y="4942px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">images</tspan><tspan>                     Where Modal imports images from: `registry` names</tspan>
+</tspan>
+    <tspan x="10px" y="4960px"><tspan>                               `[registries.&lt;name&gt;]`, `repository` is the</tspan>
+</tspan>
+    <tspan x="10px" y="4978px"><tspan>                               repository there, and optional `secret` names a</tspan>
+</tspan>
+    <tspan x="10px" y="4996px"><tspan>                               Modal secret for private registries.</tspan>
+</tspan>
+    <tspan x="10px" y="5014px"><tspan>    </tspan><tspan class="fg-bright-cyan bold">classes</tspan><tspan>                    Sandbox classes, by name. `cpu_millis` and</tspan>
+</tspan>
+    <tspan x="10px" y="5032px"><tspan>                               `memory_bytes` are upper limits for each role.</tspan>
+</tspan>
+    <tspan x="10px" y="5050px"><tspan>                               `startup_seconds` bounds sandbox startup time. A</tspan>
+</tspan>
+    <tspan x="10px" y="5068px"><tspan>                               class with a GPU has `gpu`, as Modal names one,</tspan>
+</tspan>
+    <tspan x="10px" y="5086px"><tspan>                               such as "H100!", or "A100-80GB:2" for two. It</tspan>
+</tspan>
+    <tspan x="10px" y="5104px"><tspan>                               then has `gpu_model`, the model as nvidia-smi</tspan>
+</tspan>
+    <tspan x="10px" y="5122px"><tspan>                               names it, such as "NVIDIA H100 80GB HBM3". A</tspan>
+</tspan>
+    <tspan x="10px" y="5140px"><tspan>                               class with a GPU is offered only to roles that</tspan>
+</tspan>
+    <tspan x="10px" y="5158px"><tspan>                               need its GPUs. A runner's CPU and memory limits</tspan>
+</tspan>
+    <tspan x="10px" y="5176px"><tspan>                               determine how many companions it can have. With</tspan>
+</tspan>
+    <tspan x="10px" y="5194px"><tspan>                               `usd_per_hour`, `ls` and the run summary show the</tspan>
+</tspan>
+    <tspan x="10px" y="5212px"><tspan>                               cost of the class's sandboxes.</tspan>
+</tspan>
+    <tspan x="10px" y="5230px">
+</tspan>
+    <tspan x="10px" y="5248px"><tspan>[gateway] is where the gateway meets the sandboxes that dial it over a network:</tspan>
+</tspan>
+    <tspan x="10px" y="5266px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">private</tspan><tspan>                    Required when a role is placed on EC2. Give ip:port</tspan>
+</tspan>
+    <tspan x="10px" y="5284px"><tspan>                             using this machine's address on the envelope's</tspan>
+</tspan>
+    <tspan x="10px" y="5302px"><tspan>                             network and a port its security group allows. If</tspan>
+</tspan>
+    <tspan x="10px" y="5320px"><tspan>                             the group allows ephemeral ports, port 0 lets the</tspan>
+</tspan>
+    <tspan x="10px" y="5338px"><tspan>                             kernel choose a free one.</tspan>
+</tspan>
+    <tspan x="10px" y="5356px">
+</tspan>
+    <tspan x="10px" y="5374px"><tspan>[upstreams.&lt;name&gt;] is an upstream that a workflow's model route may reach:</tspan>
+</tspan>
+    <tspan x="10px" y="5392px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">url</tspan><tspan>                        The base URL of its API: the URL of the API's</tspan>
+</tspan>
+    <tspan x="10px" y="5410px"><tspan>                             endpoint without the endpoint's own path, such as</tspan>
+</tspan>
+    <tspan x="10px" y="5428px"><tspan>                             https://api.anthropic.com/v1 for Anthropic's</tspan>
+</tspan>
+    <tspan x="10px" y="5446px"><tspan>                             Messages API. It is https, or http to a loopback IP</tspan>
+</tspan>
+    <tspan x="10px" y="5464px"><tspan>                             address, such as 127.0.0.1 but not localhost.</tspan>
+</tspan>
+    <tspan x="10px" y="5482px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">key_file</tspan><tspan>                   The file that holds its key, below this file's</tspan>
+</tspan>
+    <tspan x="10px" y="5500px"><tspan>                             directory unless the path is absolute. The route</tspan>
+</tspan>
+    <tspan x="10px" y="5518px"><tspan>                             sends the key in the header that its API takes for</tspan>
+</tspan>
+    <tspan x="10px" y="5536px"><tspan>                             it.</tspan>
+</tspan>
+    <tspan x="10px" y="5554px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">auth</tspan><tspan>                       How the upstream takes the key. `key`, the default,</tspan>
+</tspan>
+    <tspan x="10px" y="5572px"><tspan>                             is an API key. `oauth` is an OAuth access token of</tspan>
+</tspan>
+    <tspan x="10px" y="5590px"><tspan>                             the Messages API's, such as a Claude</tspan>
+</tspan>
+    <tspan x="10px" y="5608px"><tspan>                             subscription's, which the route sends as a bearer</tspan>
+</tspan>
+    <tspan x="10px" y="5626px"><tspan>                             token with the beta `oauth-2025-04-20` in</tspan>
+</tspan>
+    <tspan x="10px" y="5644px"><tspan>                             `anthropic-beta`. When the upstream refuses it with</tspan>
+</tspan>
+    <tspan x="10px" y="5662px"><tspan>                             a 401, the route reads key_file again, and if it</tspan>
+</tspan>
+    <tspan x="10px" y="5680px"><tspan>                             holds another token, sends the request again with</tspan>
+</tspan>
+    <tspan x="10px" y="5698px"><tspan>                             it, and every later one. So renew the token by</tspan>
+</tspan>
+    <tspan x="10px" y="5716px"><tspan>                             writing the new one to a file beside key_file and</tspan>
+</tspan>
+    <tspan x="10px" y="5734px"><tspan>                             renaming it over key_file.</tspan>
+</tspan>
+    <tspan x="10px" y="5752px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">idle_read_timeout_seconds</tspan><tspan>  How long a read from the upstream may wait, in</tspan>
+</tspan>
+    <tspan x="10px" y="5770px"><tspan>                             seconds. Defaults to 300. The request deadline</tspan>
+</tspan>
+    <tspan x="10px" y="5788px"><tspan>                             still applies.</tspan>
+</tspan>
+    <tspan x="10px" y="5806px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">models</tspan><tspan>                     The models it serves. Each has the `name` that a</tspan>
+</tspan>
+    <tspan x="10px" y="5824px"><tspan>                             route allows and the `upstream_name` that the</tspan>
+</tspan>
+    <tspan x="10px" y="5842px"><tspan>                             upstream takes for it. `usd_per_mtok` is optional.</tspan>
+</tspan>
+    <tspan x="10px" y="5860px"><tspan>                             It says what the model's tokens cost in US dollars</tspan>
+</tspan>
+    <tspan x="10px" y="5878px"><tspan>                             a million: `input` and `output`, and `cached` and</tspan>
+</tspan>
+    <tspan x="10px" y="5896px"><tspan>                             `cache_write`, the input that the upstream read</tspan>
+</tspan>
+    <tspan x="10px" y="5914px"><tspan>                             from its cache and wrote to it. Reasoning counts as</tspan>
+</tspan>
+    <tspan x="10px" y="5932px"><tspan>                             output. A model without `usd_per_mtok` has no cost.</tspan>
+</tspan>
+    <tspan x="10px" y="5950px"><tspan>                             Neither has a model whose responses report a kind</tspan>
+</tspan>
+    <tspan x="10px" y="5968px"><tspan>                             of token that its prices lack. No model is listed</tspan>
+</tspan>
+    <tspan x="10px" y="5986px"><tspan>                             twice, under one upstream or two.</tspan>
+</tspan>
+    <tspan x="10px" y="6004px">
+</tspan>
+    <tspan x="10px" y="6022px"><tspan>Each entry of a workflow's model route reaches the one upstream that serves</tspan>
+</tspan>
+    <tspan x="10px" y="6040px"><tspan>every model it allows.</tspan>
+</tspan>
+    <tspan x="10px" y="6058px">
+</tspan>
+    <tspan x="10px" y="6076px"><tspan>On a controller, each job reads its configuration from the controller's</tspan>
+</tspan>
+    <tspan x="10px" y="6094px"><tspan>settings, which deploy/aws writes, or the admin of a containerd controller. The</tspan>
+</tspan>
+    <tspan x="10px" y="6112px"><tspan>job sets [gateway] itself. The client sends [upstreams] and the controller's</tspan>
+</tspan>
+    <tspan x="10px" y="6130px"><tspan>modal. The settings name `envelope`, the version of the envelope that wrote</tspan>
+</tspan>
+    <tspan x="10px" y="6148px"><tspan>them. deploy/aws's README says which versions a job takes. The admin sets `drain</tspan>
+</tspan>
+    <tspan x="10px" y="6166px"><tspan>= {}` (or `drain = { reason = "..." }`) for a cutover. Each job is then refused</tspan>
+</tspan>
+    <tspan x="10px" y="6184px"><tspan>as it starts, and the jobs that run go on to their ends.</tspan>
+</tspan>
+    <tspan x="10px" y="6202px">
+</tspan>
+    <tspan x="10px" y="6220px"><tspan>[controllers.&lt;name&gt;] is a controller of the person's, which deploy/aws or</tspan>
+</tspan>
+    <tspan x="10px" y="6238px"><tspan>deploy/containerd makes. &lt;name&gt; is its name, as its settings' [deployment] name</tspan>
+</tspan>
+    <tspan x="10px" y="6256px"><tspan>it. `run`, `wait`, `ls`, `cancel`, `view` and `reap` go to the one that</tspan>
+</tspan>
+    <tspan x="10px" y="6274px"><tspan>--controller names, as each one's help says. Without --controller, they go to</tspan>
+</tspan>
+    <tspan x="10px" y="6292px"><tspan>the configuration's one controller, and refuse if it names several. Copies of a</tspan>
+</tspan>
+    <tspan x="10px" y="6310px"><tspan>controller's runs' records are in &lt;name&gt; in the runs directory. Each run is sent</tspan>
+</tspan>
+    <tspan x="10px" y="6328px"><tspan>the [upstreams.&lt;name&gt;] tables, their keys, the controller's modal and Modal's</tspan>
+</tspan>
+    <tspan x="10px" y="6346px"><tspan>configuration file. They go into a directory of the run's own in the</tspan>
+</tspan>
+    <tspan x="10px" y="6364px"><tspan>controller's tmpfs, which the run's end removes. The job runs the client's</tspan>
+</tspan>
+    <tspan x="10px" y="6382px"><tspan>install with the controller's settings and modal. The client uses ssh,</tspan>
+</tspan>
+    <tspan x="10px" y="6400px"><tspan>ssh-keygen and git from PATH, and AWS CLI v2 for `region`. It sends the task's</tspan>
+</tspan>
+    <tspan x="10px" y="6418px"><tspan>files and starts its job over SSH. It uses up to four connections for large task</tspan>
+</tspan>
+    <tspan x="10px" y="6436px"><tspan>uploads. The first command creates a key. The controller admits the key once its</tspan>
+</tspan>
+    <tspan x="10px" y="6454px"><tspan>admin lists it under the person's name in the controller's members' list. Until</tspan>
+</tspan>
+    <tspan x="10px" y="6472px"><tspan>then, each command is refused with the line to send the admin. The client keeps</tspan>
+</tspan>
+    <tspan x="10px" y="6490px"><tspan>that key and the pinned host key in $HOME/.config/pumpkin/ssh/.</tspan>
+</tspan>
+    <tspan x="10px" y="6508px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">region</tspan><tspan>                     The region that deploy/aws was applied in, for a</tspan>
+</tspan>
+    <tspan x="10px" y="6526px"><tspan>                             controller that deploy/aws made. The client finds</tspan>
+</tspan>
+    <tspan x="10px" y="6544px"><tspan>                             it there by its tag, starts it if it is stopped,</tspan>
+</tspan>
+    <tspan x="10px" y="6562px"><tspan>                             and reaches it at the address that `ssh_interface`</tspan>
+</tspan>
+    <tspan x="10px" y="6580px"><tspan>                             names.</tspan>
+</tspan>
+    <tspan x="10px" y="6598px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">ssh_interface</tspan><tspan>              Which address of a controller that deploy/aws made</tspan>
+</tspan>
+    <tspan x="10px" y="6616px"><tspan>                             the client reaches its sshd at, as each command</tspan>
+</tspan>
+    <tspan x="10px" y="6634px"><tspan>                             reads it from EC2. `private_ip`, the default, is</tspan>
+</tspan>
+    <tspan x="10px" y="6652px"><tspan>                             its private address, which a machine in the</tspan>
+</tspan>
+    <tspan x="10px" y="6670px"><tspan>                             controller's VPC reaches, or one behind a VPN that</tspan>
+</tspan>
+    <tspan x="10px" y="6688px"><tspan>                             translates its addresses into the VPC's.</tspan>
+</tspan>
+    <tspan x="10px" y="6706px"><tspan>                             `public_ip` is the public IPv4 address that EC2</tspan>
+</tspan>
+    <tspan x="10px" y="6724px"><tspan>                             gives it at each start, which a machine reaches</tspan>
+</tspan>
+    <tspan x="10px" y="6742px"><tspan>                             from an address that deploy/aws's `ssh_from` lists.</tspan>
+</tspan>
+    <tspan x="10px" y="6760px"><tspan>                             A configuration that names `address` names no</tspan>
+</tspan>
+    <tspan x="10px" y="6778px"><tspan>                             `ssh_interface`.</tspan>
+</tspan>
+    <tspan x="10px" y="6796px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">address</tspan><tspan>                    The host and port, host:port, of a controller's</tspan>
+</tspan>
+    <tspan x="10px" y="6814px"><tspan>                             sshd at a fixed address, such as the port that</tspan>
+</tspan>
+    <tspan x="10px" y="6832px"><tspan>                             deploy/containerd publishes. The client never</tspan>
+</tspan>
+    <tspan x="10px" y="6850px"><tspan>                             starts it. A configuration names `region` or</tspan>
+</tspan>
+    <tspan x="10px" y="6868px"><tspan>                             `address`, not both.</tspan>
+</tspan>
+    <tspan x="10px" y="6886px">
+</tspan>
+    <tspan x="10px" y="6904px"><tspan>[controllers.&lt;name&gt;.modal] is the Modal provider that the controller's runs may</tspan>
+</tspan>
+    <tspan x="10px" y="6922px"><tspan>place roles on, if any, on a controller that deploy/aws made. It takes the</tspan>
+</tspan>
+    <tspan x="10px" y="6940px"><tspan>settings of a provider of kind modal, but `images`, which the module's settings</tspan>
+</tspan>
+    <tspan x="10px" y="6958px"><tspan>give, and `dials_from`, which each run sets:</tspan>
+</tspan>
+    <tspan x="10px" y="6976px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">profile</tspan><tspan>                    As modal's. The profile is in Modal's configuration</tspan>
+</tspan>
+    <tspan x="10px" y="6994px"><tspan>                             file, ~/.modal.toml. Each run is sent that file if</tspan>
+</tspan>
+    <tspan x="10px" y="7012px"><tspan>                             it is there. Its workspace is one that deploy/aws's</tspan>
+</tspan>
+    <tspan x="10px" y="7030px"><tspan>                             `modal_workspaces` lists.</tspan>
+</tspan>
+    <tspan x="10px" y="7048px"><tspan>  </tspan><tspan class="fg-bright-cyan bold">classes</tspan><tspan>                    As modal's.</tspan>
+</tspan>
+    <tspan x="10px" y="7066px">
 </tspan>
   </text>
 

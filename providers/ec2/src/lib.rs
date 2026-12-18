@@ -74,6 +74,7 @@ pub const POLICY: placement::Policy = placement::Policy {
     }),
     companions: None,
     asset_path: None,
+    gpus: None,
 };
 
 impl Settings {

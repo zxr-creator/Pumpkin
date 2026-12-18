@@ -129,7 +129,7 @@ fn controller_allows(config: Option<&Config>) -> Vec<&'static Allow> {
     let providers = config
         .into_iter()
         .filter_map(|config| match &config.execution {
-            Execution::Local { .. } => None,
+            Execution::Local { .. } | Execution::Docker { .. } => None,
             Execution::Remote { providers, .. } => Some(providers.by_name()),
         });
     let (mut runs_modal, mut uses_cache) = (false, false);

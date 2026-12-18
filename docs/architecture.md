@@ -11,7 +11,7 @@ Pumpkin runs agents on a [task](glossary.md#task), each in its own sandbox. A fi
 A run takes five steps.
 
 1. Pumpkin evaluates the task's Starlark to its images and a workflow IR, which declares roles, grants, model routes, the work deadline, and the final call.
-2. One driver process runs the workflow, on the operator's machine or a controller. BuildKit (`[buildkit]`) builds images into local containerd (`[containerd]`) or an OCI registry (`ec2`, `modal`), and providers create a sandbox per role instance.
+2. One driver process runs the workflow, on the operator's machine or a controller. BuildKit (`[buildkit]`) builds images into local containerd (`[containerd]`) or an OCI registry (`ec2`, `modal`), or Docker's own BuildKit into Docker's image store (`docker`), and providers create a sandbox per role instance.
 3. In each container, `sandboxd` meets the driver's gateway by dialing it or by being dialed. It holds a session that carries files, commands, ops, and model requests.
 4. The decision core turns each event into actions, which the runtime carries out and records. The model route forwards the model requests it admits.
 5. Once all agents' work has ended, the final call runs on its own target and returns the result. The runtime deletes the sandboxes and writes the outcome.
@@ -62,9 +62,9 @@ A `Provider` reserves capacity, publishes images, and creates sandboxes. Its `Sw
 
 No provider depends on another's crate or on `gateway` outside tests, so shared code has its own crate. `containerd` is the gRPC client and confined OCI spec builder shared by local and EC2 sandboxes. `engine` drives BuildKit (`buildctl`) and OCI registries to build images. `aws::Cli` runs only declared calls, and each `Call` names what IAM must allow, so `pumpkin-admin policy` prints complete policies.
 
-### `providers/containerd`, `providers/ec2`, `providers/modal`
+### `providers/containerd`, `providers/docker`, `providers/ec2`, `providers/modal`
 
-Containerd pins each local container to whole cores reserved among Pumpkin runs on the host. EC2 gives each sandbox its own instance in the deployment's [envelope](glossary.md#envelope), and `ec2-boot` locks its network down and runs the sandbox container through `containerd`. Modal creates sandboxes through `pumpkin-modal.py`.
+Containerd pins each local container to whole cores reserved among Pumpkin runs on the host. Docker does the same with the `docker` CLI, reusing containerd's ledger, settings types and asset cache. EC2 gives each sandbox its own instance in the deployment's [envelope](glossary.md#envelope), and `ec2-boot` locks its network down and runs the sandbox container through `containerd`. Modal creates sandboxes through `pumpkin-modal.py`.
 
 ### `crates/runtime`
 
@@ -86,7 +86,7 @@ The [AWS](../deploy/aws/README.md) and [containerd](../deploy/containerd/README.
 
 ### Security model
 
-Whatever a sandbox runs is untrusted. A sandbox reaches the host only through its sessions, so the session is the boundary. Containerd sandboxes have only loopback, and EC2 sandboxes reach only the gateway's address and port. Modal containers reach each other and DNS, which can carry data out ([Modal](providers.md#the-modal-provider)). Ops go to the core and model requests to the closed route. Agents never reach the final call's target.
+Whatever a sandbox runs is untrusted. A sandbox reaches the host only through its sessions, so the session is the boundary. Containerd and Docker sandboxes have only loopback unless the operator gives a role a network, and EC2 sandboxes reach only the gateway's address and port. Modal containers reach each other and DNS, which can carry data out ([Modal](providers.md#the-modal-provider)). Ops go to the core and model requests to the closed route. Agents never reach the final call's target.
 
 `sandboxd` is not a boundary inside its container, because it runs as the role's user.
 

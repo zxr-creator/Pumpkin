@@ -130,7 +130,9 @@ impl AssetCache {
     }
 }
 
-pub(crate) fn asset_held(path: &AssetPath) -> Result<(), String> {
+/// Fails if a sandbox can't hold an asset at `path`, saying why: one that a local provider's
+/// sandboxes hold, beside what every sandbox holds.
+pub fn asset_held(path: &AssetPath) -> Result<(), String> {
     if path.as_str() == READ_ONLY_TMP {
         return Err(format!(
             "each sandbox has an empty read-only tmpfs at `{READ_ONLY_TMP}`"

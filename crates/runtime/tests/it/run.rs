@@ -184,6 +184,7 @@ pub(crate) fn serving(dir: &Path, url: &str, models: &[&str]) -> Serving {
         api: Api::Responses,
         url,
         key,
+        auth: route::Auth::Key,
         read_idle: route::ReadIdle::default(),
         models: models.collect(),
         headers: Headers::default(),

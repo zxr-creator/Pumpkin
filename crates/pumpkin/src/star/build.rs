@@ -28,6 +28,8 @@ pub(crate) enum BuildMode<'a> {
         buildkit: &'a BuildKit,
         provider_targets: &'a placement::ByProvider<RegistryTarget>,
     },
+    /// Into Docker's image store, on Docker's own BuildKit.
+    Docker { buildkit: &'a BuildKit },
 }
 
 impl TaskImages<'_> {
@@ -50,6 +52,11 @@ impl TaskImages<'_> {
                 hold,
             } => {
                 let mut builds = Builds::new(root, buildkit, LocalExport { containerd, hold });
+                let resolved = plan.resolve(jobs(), &mut builds);
+                (resolved, builds.tags, builds.interrupted)
+            }
+            BuildMode::Docker { buildkit } => {
+                let mut builds = Builds::new(root, buildkit, DockerExport { no_hold: () });
                 let resolved = plan.resolve(jobs(), &mut builds);
                 (resolved, builds.tags, builds.interrupted)
             }
@@ -144,6 +151,38 @@ impl ExportMode for LocalExport<'_> {
 
     fn hold_mut(&mut self) -> &mut dyn engine::Hold {
         self.hold
+    }
+}
+
+struct DockerExport {
+    no_hold: (),
+}
+
+impl ExportMode for DockerExport {
+    type Target = ();
+
+    fn probe(
+        &mut self,
+        buildkit: &BuildKit,
+        prepared: &PreparedBuild,
+        (): &(),
+    ) -> Result<Option<Built>, String> {
+        buildkit.probe_docker(prepared)
+    }
+
+    fn try_start(
+        &mut self,
+        buildkit: &BuildKit,
+        prepared: PreparedBuild,
+        contexts: BTreeMap<String, Built>,
+        (): &(),
+    ) -> Result<TryStarted, WaitError> {
+        buildkit
+            .try_start_prepared_to_docker(prepared, contexts, &|| stdx::signal::caught().is_some())
+    }
+
+    fn hold_mut(&mut self) -> &mut dyn engine::Hold {
+        &mut self.no_hold
     }
 }
 

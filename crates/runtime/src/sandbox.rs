@@ -78,6 +78,7 @@ fn provider_role(workflow: &Workflow, role: RoleId, instances: NonZeroU32) -> Ro
         user: sandbox.user,
         resources: sandbox.needs.resources(),
         instances,
+        gpus: sandbox.needs.gpu.as_ref().map_or(0, |gpu| gpu.count.get()),
         companions: workflow.companions(role),
     }
 }

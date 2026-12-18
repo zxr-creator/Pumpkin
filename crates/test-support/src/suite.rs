@@ -697,6 +697,7 @@ pub fn suite_role(role: &str) -> Role {
         )
         .unwrap(),
         instances: NonZeroU32::MIN,
+        gpus: 0,
         companions: 0,
     }
 }

@@ -6,7 +6,8 @@ pub(in crate::cli) const CONFIG: &[Part] = &[
 The default configuration file is $HOME/.config/pumpkin/pumpkin.toml. Use
 --config to select another file for `pumpkin check` or `pumpkin run`.
 The tables below list the accepted keys. For local containerd runs, use
-[buildkit] and [containerd] with one containerd provider. For remote providers
+[buildkit] and [containerd] with one containerd provider. For local Docker
+runs, use one docker provider alone, without [buildkit]. For remote providers
 (ec2, modal), use [buildkit] with [registries.<name>],
 [providers.<name>.<kind>], and [gateway] when needed. For controller runs, use
 [controllers.<name>]. All forms accept [upstreams.<name>].
@@ -66,6 +67,52 @@ Example, of a machine whose runs go to EC2 and Modal:
     name = \"model-a\"
     upstream_name = \"provider/model-a\"
     usd_per_mtok = { input = 1.25, cached = 0.125, output = 10 }
+
+Example, of a machine whose runs use its own containerd and two of its GPUs:
+
+    [buildkit]
+    host = \"unix:///run/buildkit/buildkitd.sock\"
+
+    [containerd]
+
+    [providers.local.containerd.gpus]
+    model = \"NVIDIA H200 NVL\"
+    devices = [\"0\", \"1\"]
+
+    [providers.local.containerd.roles.trainer]
+    network = \"/run/netns/trainer\"
+    shm_bytes = 17179869184
+
+    [[providers.local.containerd.roles.trainer.mounts]]
+    source = \"/srv/checkpoints\"
+    destination = \"/checkpoints\"
+
+    [upstreams.claude]
+    url = \"https://api.anthropic.com/v1\"
+    key_file = \"claude-token\"
+    auth = \"oauth\"
+
+    [[upstreams.claude.models]]
+    name = \"claude-opus-5-5\"
+    upstream_name = \"claude-opus-5-5\"
+
+Example, of a machine whose runs use its own Docker daemon and one of its GPUs:
+
+    [providers.local.docker]
+    prefix = \"cq-pk-\"
+
+    [providers.local.docker.gpus]
+    model = \"NVIDIA H200 NVL\"
+    devices = [\"7\"]
+
+    [providers.local.docker.roles.trainer]
+    network = \"bridge\"
+    shm_bytes = 17179869184
+
+    [[providers.local.docker.roles.trainer.mounts]]
+    source = \"/srv/checkpoints\"
+    destination = \"/checkpoints\"
+    read_only = false
 
 Example, of a machine whose runs go to the person's controllers, one with Modal:
 
@@ -141,12 +188,74 @@ required for both local containerd and remote (`ec2`, `modal`) providers:",
         rows: &[
             Row {
                 literal: "containerd",
-                about: "Sandboxes on the daemon of [containerd]. This kind takes no settings, \
-                        requires [buildkit] and [containerd] (refuses [registries]), and must be \
-                        the only provider. Its one class, `container`, offers the machine's \
-                        online CPUs and its memory, the CPU flags that /proc/cpuinfo lists for \
-                        every CPU, no CPU model, and no GPU.",
-                keys: &[],
+                about: "Sandboxes on the daemon of [containerd]. Requires [buildkit] and \
+                        [containerd] (refuses [registries]), and must be the only provider. Its \
+                        class `container` offers the machine's online CPUs and its memory, the \
+                        CPU flags that /proc/cpuinfo lists for every CPU, no CPU model, and no \
+                        GPU. A sandbox reaches only its loopback and holds no host directory. \
+                        Its settings are optional:",
+                keys: &[
+                    (
+                        "gpus",
+                        "The machine's NVIDIA GPUs that the provider may hand out. `model` is \
+                         their model, as nvidia-smi names it, such as \"NVIDIA H200 NVL\". \
+                         `devices` lists them by index or UUID, as `nvidia-smi --list-gpus` \
+                         does, such as [\"0\", \"1\"]. `hook` is the absolute path of the NVIDIA \
+                         Container Toolkit's nvidia-container-runtime-hook, \
+                         /usr/bin/nvidia-container-runtime-hook by default. With `gpus`, the \
+                         provider also offers `container-gpu-<n>`, with n of the GPUs, for each n \
+                         up to the number of devices. Each sandbox of a role that needs GPUs gets \
+                         as many devices as it needs, which no other sandbox of this machine's \
+                         runs holds until it is deleted. The hook gives the sandbox the devices \
+                         and the driver's CUDA libraries and nvidia-smi.",
+                    ),
+                    (
+                        "roles",
+                        "What each role's sandboxes get of the host, by the role's name, which the \
+                         workflow must have. `mounts` lists host paths that they hold, each a \
+                         table of absolute paths `source` and `destination`, read-only unless \
+                         `read_only = false`. A destination is outside /pumpkin, /.pumpkin, \
+                         /proc, /sys and /dev, and apart from the role's assets. `network` is the \
+                         absolute path of a network namespace that the operator made, such as \
+                         /run/netns/agent, which the sandboxes join in place of one with only a \
+                         loopback. They then reach what it reaches, and share its loopback, so \
+                         give each role a namespace of its own, and one only a single sandbox \
+                         uses at once. `shm_bytes` sizes /dev/shm, 67108864 (64 MiB) by \
+                         default; its pages count against the sandbox's memory.",
+                    ),
+                ],
+            },
+            Row {
+                literal: "docker",
+                about: "Sandboxes as containers of the local Docker daemon, which the provider \
+                        makes, lists and deletes with `docker` from PATH as this user. Docker's \
+                        own BuildKit (`docker buildx build`, with the `docker` driver) builds the \
+                        images into Docker's image store. Refuses [buildkit], [containerd] and \
+                        [registries], and must be the only provider. Its classes are those of \
+                        containerd, as are the cores and GPUs that each run reserves. A sandbox \
+                        runs as the role's user, without capabilities or new privileges, under \
+                        Docker's default seccomp profile, with the role's CPU, memory and PID \
+                        limits, reaches only its loopback (`--network none`), and holds no host \
+                        directory. Its settings are optional:",
+                keys: &[
+                    (
+                        "prefix",
+                        "What each container's name starts with, before the run's id and the \
+                         sandbox's name: `pumpkin-` by default.",
+                    ),
+                    (
+                        "gpus",
+                        "As containerd's, without `hook`: Docker's `--gpus` gives each sandbox its \
+                         devices, through the NVIDIA Container Toolkit.",
+                    ),
+                    (
+                        "roles",
+                        "As containerd's, but `network` names a Docker network, such as `bridge`, \
+                         which the role's sandboxes join in place of one with only a loopback, \
+                         each with a loopback of its own. They then reach what it reaches, the \
+                         Internet and the DNS that Docker gives for `bridge`.",
+                    ),
+                ],
             },
             Row {
                 literal: "ec2",
@@ -256,6 +365,18 @@ required for both local containerd and remote (`ec2`, `modal`) providers:",
                 about: "The file that holds its key, below this file's directory unless the path \
                         is absolute. The route sends the key in the header that its API takes for \
                         it.",
+                keys: &[],
+            },
+            Row {
+                literal: "auth",
+                about: "How the upstream takes the key. `key`, the default, is an API key. \
+                        `oauth` is an OAuth access token of the Messages API's, such as a Claude \
+                        subscription's, which the route sends as a bearer token with the beta \
+                        `oauth-2025-04-20` in `anthropic-beta`. When the upstream refuses it with \
+                        a 401, the route reads key_file again, and if it holds another token, \
+                        sends the request again with it, and every later one. So renew the token \
+                        by writing the new one to a file beside key_file and renaming it over \
+                        key_file.",
                 keys: &[],
             },
             Row {

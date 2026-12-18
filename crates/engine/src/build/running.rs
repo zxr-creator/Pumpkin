@@ -62,10 +62,8 @@ impl Scratch {
 
 #[derive(Debug)]
 pub(crate) enum BuildOutput {
-    Containerd {
-        name: String,
-        logical_tag: String,
-    },
+    /// An image in local containerd or Docker's image store, by its local name.
+    Local { name: String, logical_tag: String },
     Registry {
         targets: Box<RegistryTargets>,
         tag: Tag,
@@ -112,6 +110,8 @@ pub struct Building {
     pub(crate) child: ChildGroup,
     pub(crate) scratch: Scratch,
     pub(crate) recipe: String,
+    /// The program that builds it, as its failure names it.
+    pub(crate) program: &'static str,
     pub(crate) output: BuildOutput,
     pub(crate) _inflight_lock: Option<File>,
 }
@@ -158,7 +158,7 @@ pub fn try_finish<K>(building: &mut Vec<(K, Building)>) -> Option<(K, Result<Bui
 }
 
 fn finish_ended(mut ended: Building, status: io::Result<ExitStatus>) -> Result<Built, String> {
-    const PROGRAM: &str = "buildctl build";
+    let program = ended.program;
     let built = match status {
         Ok(status) => {
             ended.child.mark_reaped();
@@ -174,10 +174,10 @@ fn finish_ended(mut ended: Building, status: io::Result<ExitStatus>) -> Result<B
                                  into Pumpkin assets, or free space on the engine's disk"
                                     .to_owned()
                             }
-                            FailureOutput::Other => format!("fix what {PROGRAM} reports"),
+                            FailureOutput::Other => format!("fix what {program} reports"),
                         };
                         Err(format!(
-                            "`{PROGRAM}` of {} failed with {status}: its output above says why: \
+                            "`{program}` of {} failed with {status}: its output above says why: \
                              {advice}",
                             ended.recipe
                         ))
@@ -189,7 +189,7 @@ fn finish_ended(mut ended: Building, status: io::Result<ExitStatus>) -> Result<B
             let _ = stdx::process::terminate_group(ended.child.child_mut(), CANCEL_GRACE);
             ended.child.mark_reaped();
             Err(format!(
-                "`{PROGRAM}` of {} can't be waited for, so it is killed: {error}",
+                "`{program}` of {} can't be waited for, so it is killed: {error}",
                 ended.recipe
             ))
         }
@@ -257,7 +257,7 @@ impl Building {
         })?;
         let image = parse_metadata_digest(&bytes, &metadata)?;
         match &self.output {
-            BuildOutput::Containerd { name, logical_tag } => {
+            BuildOutput::Local { name, logical_tag } => {
                 Ok(Built::local(image, logical_tag.clone(), name.clone()))
             }
             BuildOutput::Registry {

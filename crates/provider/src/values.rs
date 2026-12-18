@@ -137,6 +137,8 @@ pub struct Role {
     pub resources: Resources,
     /// How many of its sandboxes a run runs at once.
     pub instances: NonZeroU32,
+    /// How many GPUs each of its sandboxes has, as its needs' `gpu` counts them: 0 for none.
+    pub gpus: u32,
     /// How many companions each of its sandboxes holds beside its own container: a runner's, as
     /// it declares them, and none for any other role. [`fits`](crate::Provider::fits) refuses
     /// more than its sandbox holds.
